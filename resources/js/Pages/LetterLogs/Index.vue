@@ -342,14 +342,41 @@ const targetCls = { baru: 'bg-slate-50 text-slate-600 border-slate-200', diterim
 const targetLabel = { baru: 'Belum diterima', diterima: 'Diproses', selesai: 'Selesai' };
 
 // ---------------------------------------------------------------- Laporan (pratinjau & unduh)
+// Laporan dibuat sebagai PDF A4 multi-halaman (bukan satu gambar panjang yang buram/gepeng bila datanya banyak).
 const showPreview = ref(false);
-const previewImage = ref(null);
-const openPreview = () => {
-    const el = document.getElementById('area-laporan-cetak');
-    html2pdf().set({ margin: [0.5, 0.5, 0.5, 0.5], html2canvas: { scale: 2, useCORS: true, width: 800 } }).from(el).outputImg().then((img) => {
-        previewImage.value = img.src;
+const previewUrl = ref(null);
+const isBuildingReport = ref(false);
+const reportFileName = computed(() => `${reportTitle.value.replace(/\s+/g, '_')}_${getTodayLocalDate()}.pdf`);
+const reportWorker = () => html2pdf().set({
+    margin: [0.4, 0.4, 0.5, 0.4],
+    filename: reportFileName.value,
+    image: { type: 'jpeg', quality: 0.95 },
+    html2canvas: { scale: 2, useCORS: true, windowWidth: 718 },
+    jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' },
+    pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' },
+}).from(document.getElementById('area-laporan-cetak'));
+const openPreview = async () => {
+    if (isBuildingReport.value) return;
+    isBuildingReport.value = true;
+    try {
+        if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
+        previewUrl.value = await reportWorker().outputPdf('bloburl');
         showPreview.value = true;
-    });
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Laporan gagal dibuat', text: 'Coba persempit filter (jenis atau tanggal) lalu ulangi.' });
+    } finally {
+        isBuildingReport.value = false;
+    }
+};
+const closePreview = () => {
+    showPreview.value = false;
+    if (previewUrl.value) { URL.revokeObjectURL(previewUrl.value); previewUrl.value = null; }
+};
+const downloadReport = () => {
+    const a = document.createElement('a');
+    a.href = previewUrl.value;
+    a.download = reportFileName.value;
+    a.click();
 };
 const downloadPDF = () => {
     window.open(route('letter-logs.pdf', { category_id: filterCategoryId.value, start_date: startDate.value, end_date: endDate.value }), '_blank');
@@ -373,9 +400,9 @@ const reportTitle = computed(() => ({ masuk: 'LAPORAN AGENDA SURAT MASUK', teleg
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" @click="openPreview" class="inline-flex items-center gap-2 h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
+                    <button type="button" @click="openPreview" :disabled="isBuildingReport" class="inline-flex items-center gap-2 h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-60">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/></svg>
-                        Laporan
+                        {{ isBuildingReport ? 'Menyusun…' : 'Laporan' }}
                     </button>
                     <button type="button" @click="showBooking = true" class="inline-flex items-center gap-2 h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v16H4zM9 9h6M9 13h6M9 17h3"/></svg>
@@ -772,7 +799,7 @@ const reportTitle = computed(() => ({ masuk: 'LAPORAN AGENDA SURAT MASUK', teleg
 
         <!-- Template laporan cetak (tersembunyi, dipakai pratinjau) -->
         <div style="position: absolute; left: -9999px;">
-            <div id="area-laporan-cetak" class="p-10 bg-white text-black" style="width: 790px; font-family: 'Times New Roman', serif;">
+            <div id="area-laporan-cetak" class="p-4 bg-white text-black" style="width: 718px; font-family: 'Times New Roman', serif;">
                 <div style="text-align: left; margin-bottom: 30px;">
                     <div style="display: inline-block; text-align: center;">
                         <p style="margin: 0; font-size: 14px; font-weight: bold; line-height: 1.2; text-transform: uppercase;">KOMANDO DAERAH TNI ANGKATAN LAUT</p>
@@ -830,18 +857,20 @@ const reportTitle = computed(() => ({ masuk: 'LAPORAN AGENDA SURAT MASUK', teleg
         </div>
 
         <!-- Modal pratinjau laporan -->
-        <div v-if="showPreview" class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 print:hidden">
-            <div class="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-                <div class="px-5 py-4 border-b border-slate-200 flex items-center">
-                    <h3 class="text-base font-semibold text-slate-900 flex-1">Pratinjau laporan</h3>
-                    <button type="button" @click="showPreview = false" class="w-9 h-9 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center" aria-label="Tutup"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <div v-if="showPreview" class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 print:hidden" @keydown.esc="closePreview">
+            <div class="bg-white rounded-2xl w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden shadow-2xl" role="dialog" aria-modal="true" aria-label="Pratinjau laporan">
+                <div class="px-5 py-4 border-b border-slate-200 flex items-center gap-3">
+                    <div class="flex-1 min-w-0">
+                        <h3 class="text-base font-semibold text-slate-900">Pratinjau laporan</h3>
+                        <p class="text-xs text-slate-500 truncate">{{ reportTitle }} · {{ selectedCategoryName }} · {{ filtered.length }} surat</p>
+                    </div>
+                    <button type="button" @click="closePreview" class="w-9 h-9 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center" aria-label="Tutup"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg></button>
                 </div>
-                <div class="flex-1 overflow-y-auto bg-slate-100 p-6 flex justify-center">
-                    <img v-if="previewImage" :src="previewImage" alt="Pratinjau laporan" class="shadow-lg bg-white max-w-full h-auto" />
-                </div>
-                <div class="px-5 py-3 border-t border-slate-200 flex justify-end gap-2">
-                    <button type="button" @click="showPreview = false" class="h-10 px-4 rounded-xl text-sm text-slate-600 hover:bg-slate-50">Tutup</button>
-                    <button type="button" @click="downloadPDF(); showPreview = false" class="h-10 px-4 rounded-xl bg-blue-600 text-sm font-medium text-white hover:bg-blue-700">Unduh PDF penomoran</button>
+                <iframe v-if="previewUrl" :src="previewUrl" title="Pratinjau laporan PDF" class="flex-1 w-full border-0 bg-slate-100"></iframe>
+                <div class="px-5 py-3 border-t border-slate-200 flex flex-wrap justify-end gap-2">
+                    <button type="button" @click="closePreview" class="h-10 px-4 rounded-xl text-sm text-slate-600 hover:bg-slate-50">Tutup</button>
+                    <button v-if="tab === 'keluar' || tab === 'semua'" type="button" @click="downloadPDF" class="h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">PDF penomoran (server)</button>
+                    <button type="button" @click="downloadReport" class="h-10 px-4 rounded-xl bg-blue-600 text-sm font-medium text-white hover:bg-blue-700">Unduh PDF</button>
                 </div>
             </div>
         </div>
@@ -852,4 +881,6 @@ const reportTitle = computed(() => ({ masuk: 'LAPORAN AGENDA SURAT MASUK', teleg
 #area-laporan-cetak { word-break: break-word !important; }
 #area-laporan-cetak table { border-collapse: collapse !important; width: 100% !important; }
 #area-laporan-cetak td { overflow-wrap: break-word !important; word-wrap: break-word !important; white-space: normal !important; }
+#area-laporan-cetak tr { page-break-inside: avoid; break-inside: avoid; }
+#area-laporan-cetak thead { display: table-header-group; }
 </style>
