@@ -21,6 +21,7 @@ class SpJagaRevisiTest extends TestCase
         parent::setUp(); // SecuritySchema dipasang otomatis (setUpSecuritySchema)
         (require database_path('migrations/2026_08_31_110000_create_sp_jagas_tables.php'))->up();
         (require database_path('migrations/2026_11_18_100000_add_revision_to_sp_jagas_table.php'))->up();
+        (require database_path('migrations/2026_11_30_100000_add_aktif_to_sp_jaga_perwiras_table.php'))->up();
         (require database_path('migrations/2026_08_07_120000_create_app_notifications_table.php'))->up();
         // Halaman verifikasi QR memeriksa kode SKHPP lebih dulu.
         (require database_path('migrations/2026_08_05_130000_create_skhpps_and_skhpp_members_tables.php'))->up();
@@ -58,6 +59,36 @@ class SpJagaRevisiTest extends TestCase
         $this->assertNotNull($pesan, 'Pesan OTP tidak terkirim.');
         preg_match('/\*(\d{6})\*/', $pesan, $m);
         return $m[1];
+    }
+
+    public function test_inactive_officer_is_saved_without_counting_and_one_must_stay_active(): void
+    {
+        $pengaju = $this->makeUser(['can_manage_sp_jaga' => true, 'phone' => '081200000001']);
+        $sp = $this->spTerbit($pengaju->id);
+        $sp->update(['status' => 'pending_signature']);
+
+        $payload = fn (array $perwiras) => [
+            'bulan' => 12, 'tahun' => 2026, 'nomor_urut' => '60', 'ttd_type' => 'tte',
+            'tmt_mulai' => '2026-12-01', 'tmt_selesai' => '2026-12-31', 'tanggal_surat' => '2026-11-30',
+            'perwiras' => $perwiras,
+            'anggotas' => [['tanggal_list_text' => '1', 'anggota_items' => [['nama' => 'Anggota A', 'role_jaga' => 'ANGGOTA']]]],
+        ];
+
+        $this->actingAs($pengaju)->put("/sp-jaga/{$sp->id}", $payload([
+            ['nama' => 'Perwira Aktif', 'aktif' => true, 'tgl_1' => '01'],
+            ['nama' => 'Perwira Cuti', 'aktif' => false],
+        ]))->assertSessionHasNoErrors();
+
+        $rows = SpJagaPerwira::where('sp_jaga_id', $sp->id)->orderBy('no_urut')->get();
+        $this->assertSame([true, false], $rows->pluck('aktif')->all());
+        $this->assertSame(2, (int) $sp->fresh()->total_personel_count); // 1 perwira aktif + 1 anggota
+
+        // Anchor rotasi bulan berikutnya tidak memuat perwira nonaktif.
+        $anchor = \App\Support\DutyRoster::rotationAnchor($sp->fresh());
+        $this->assertSame(['Perwira Aktif'], array_column($anchor['perwiras'], 'nama'));
+
+        $this->actingAs($pengaju)->put("/sp-jaga/{$sp->id}", $payload([['nama' => 'Perwira Cuti', 'aktif' => false]]))
+            ->assertSessionHasErrors('perwiras');
     }
 
     public function test_only_the_submitter_can_start_a_revision(): void

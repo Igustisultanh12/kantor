@@ -329,8 +329,10 @@
 
         @php
             $hasTgl7 = false;
-            if (isset($spJaga->perwiras)) {
-                foreach($spJaga->perwiras as $p) {
+            // Perwira nonaktif tidak dicetak, kecuali sudah punya tanggal jaga (dinonaktifkan di tengah bulan)
+            $perwiraLampiran = collect($spJaga->perwiras ?? [])->filter(fn ($p) => $p->aktif !== false || $p->punyaTanggal())->values();
+            if ($perwiraLampiran->isNotEmpty()) {
+                foreach($perwiraLampiran as $p) {
                     $v = trim($p->tgl_7 ?? '');
                     if ($v !== '' && $v !== '-') {
                         $hasTgl7 = true;
@@ -351,7 +353,7 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($spJaga->perwiras as $idx => $perwira)
+                @forelse($perwiraLampiran as $idx => $perwira)
                 <tr>
                     <td class="text-center" style="padding: 4px 2px;">{{ $idx + 1 }}.</td>
                     <td style="padding: 4px 6px;">{{ $perwira->nama }}</td>

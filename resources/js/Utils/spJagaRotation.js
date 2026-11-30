@@ -12,6 +12,19 @@
 
 export const mod = (n, m) => ((n % m) + m) % m;
 
+/** Perwira nonaktif (aktif === false) tidak ikut rotasi; tanggal jaganya dikosongkan. */
+export const isAktif = (p) => p?.aktif !== false;
+
+/** Index baris perwira yang aktif. */
+export const activeIndexes = (perwiras) => perwiras.map((p, i) => (isAktif(p) ? i : -1)).filter(i => i >= 0);
+
+/** Sebar baris hasil rotasi (urutan perwira aktif) ke seluruh daftar; baris perwira nonaktif berisi '-'. */
+export const expandRows = (count, aktif, rows) => {
+    const full = Array.from({ length: count }, () => Array(7).fill('-'));
+    aktif.forEach((fi, a) => { if (rows[a]) full[fi] = rows[a]; });
+    return full;
+};
+
 // 5 Agustus 2026 = awal putaran penuh pada SP resmi; acuan bila belum ada SP sebelumnya
 export const PATTERN_REF_DATE = '2026-08-05';
 
@@ -60,6 +73,44 @@ const matchPhase = (pattern, startDate, days, targetDate) => {
         }
     }
     return bestPhase === null ? null : mod(bestPhase + daysBetween(startDate, targetDate), L);
+};
+
+/**
+ * Lanjutan rotasi dari SP sebelumnya (apa pun isinya, termasuk jadwal yang sudah terbit walau tidak rapi):
+ * giliran diteruskan menurut siapa yang paling lama belum jaga di SP sebelumnya,
+ * sehingga tiap perwira lama jaga lagi tepat satu putaran setelah giliran terakhirnya. Perwira baru masuk
+ * setelah semua perwira lama mendapat satu giliran. Selanjutnya giliran berurutan tetap (tiap N hari).
+ *
+ * @param shift  geser titik awal (pilihan manual "jaga hari pertama")
+ * @returns {{ rows: string[][], columns: number, queue: number[], offset: number } | null}
+ *          null = tidak ada SP sebelumnya, pakai resolvePerwiraPhase + buildPerwiraTable (pola resmi).
+ */
+export const planFromPrevious = (anchor, perwiras, startDate, startDay, endDay, shift = 0) => {
+    const count = perwiras.length;
+    const prev = anchor?.perwiras || [];
+    if (!count || !anchor?.perwira_days?.length || !anchor.end_date || !startDate) return null;
+
+    const map = prev.map(p => findPerson(perwiras, p));
+    const days = anchor.perwira_days.map(([date, i]) => [date, map[i] ?? -1]).filter(([, i]) => i >= 0);
+
+    // Urutan antre: jaga terakhir paling awal di depan; yang belum pernah jaga (perwira baru) di belakang.
+    const last = new Map();
+    for (const [date, i] of days) if (!last.has(i) || date > last.get(i)) last.set(i, date);
+    const lama = [...last.keys()].sort((a, b) => (last.get(a) < last.get(b) ? -1 : last.get(a) > last.get(b) ? 1 : a - b));
+    const queue = [...lama, ...perwiras.map((_, i) => i).filter(i => !last.has(i))];
+
+    // Hari kosong antara akhir SP sebelumnya dan startDate tetap memutar giliran.
+    const offset = mod(daysBetween(anchor.end_date, startDate) - 1, count);
+    const rapat = Array.from({ length: count }, () => []);
+    for (let d = startDay; d <= endDay; d++) {
+        rapat[queue[mod(d - startDay + offset + shift, count)]].push(String(d).padStart(2, '0'));
+    }
+    return {
+        rows: rapat.map(r => [...r, ...Array(7).fill('-')].slice(0, 7)),
+        columns: Math.max(...rapat.map(r => r.length)),
+        queue,
+        offset,
+    };
 };
 
 /**
@@ -198,6 +249,8 @@ export const recomputePerwiraFromDay = (oldRows, newRows, startDay, endDay, effD
         }
     });
     const peta = oldRows.map(p => matchRow(newRows, p));
+    // Rotasi mulai effDay hanya untuk perwira aktif (nonaktif = berhenti jaga, tanggal lampaunya tetap).
+    const aktif = activeIndexes(newRows);
 
     // Hari yang sudah dijalani tetap.
     const days = oldDays
@@ -211,14 +264,14 @@ export const recomputePerwiraFromDay = (oldRows, newRows, startDay, endDay, effD
     if (kemarin && oldRows.length) {
         for (let s = 1; s <= oldRows.length; s++) {
             const kandidat = peta[mod(kemarin[1] + s, oldRows.length)];
-            if (kandidat >= 0) { first = kandidat; break; }
+            if (kandidat >= 0 && aktif.includes(kandidat)) { first = aktif.indexOf(kandidat); break; }
         }
     }
 
     // Pola resmi dimulai dari putaran penuh pada perwira `first`.
-    const pattern = perwiraPattern(count);
-    for (let d = Math.max(effDay, startDay); d <= endDay && count; d++) {
-        days.push([d, pattern[mod(first + d - effDay, pattern.length)]]);
+    const pattern = perwiraPattern(aktif.length);
+    for (let d = Math.max(effDay, startDay); d <= endDay && aktif.length; d++) {
+        days.push([d, aktif[pattern[mod(first + d - effDay, pattern.length)]]]);
     }
 
     days.sort((a, b) => a[0] - b[0]);

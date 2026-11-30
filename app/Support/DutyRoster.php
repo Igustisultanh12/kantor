@@ -227,9 +227,10 @@ class DutyRoster
                 [$m, $y] = self::period($s);
                 return $limit === null || $y * 12 + $m < $limit;
             })
+            // Periode terakhir; di periode yang sama versi terbit (asli/revisi terakhir) didahulukan dari draf.
             ->sortByDesc(function (SpJaga $s) {
                 [$m, $y] = self::period($s);
-                return sprintf('%06d-%010d', $y * 12 + $m, $s->id);
+                return sprintf('%06d-%d-%010d', $y * 12 + $m, $s->status === 'published' ? 1 : 0, $s->id);
             })
             ->first();
     }
@@ -264,7 +265,8 @@ class DutyRoster
         ];
 
         // Perwira dengan tanggal jaga terakhir; jika hari terakhir kosong, giliran tetap bergeser.
-        $perwiras = $sp->perwiras->values();
+        // Perwira nonaktif tanpa tanggal jaga tidak ikut rotasi; bila diaktifkan lagi ia masuk sebagai perwira baru.
+        $perwiras = $sp->perwiras->filter(fn ($p) => $p->aktif !== false || $p->punyaTanggal())->values();
         $lastIdx = null;
         $lastDay = 0;
         foreach ($perwiras as $i => $p) {

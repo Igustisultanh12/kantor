@@ -5,7 +5,7 @@ import { ref, computed } from 'vue';
 import Swal from 'sweetalert2';
 import {
     buildPerwiraTable, buildDivisiTexts, resolvePerwiraPhase, resolveDivisiStart, phaseFromTable, findDivisiOnDay,
-    recomputePerwiraFromDay,
+    recomputePerwiraFromDay, planFromPrevious, activeIndexes, expandRows,
 } from '@/Utils/spJagaRotation';
 
 const props = defineProps({
@@ -100,6 +100,7 @@ const form = useForm({
         nama: p.nama,
         pangkat_korps: p.pangkat_korps,
         nrp: p.nrp,
+        aktif: p.aktif !== false && p.aktif !== 0,
         tgl_1: p.tgl_1 || '-',
         tgl_2: p.tgl_2 || '-',
         tgl_3: p.tgl_3 || '-',
@@ -198,6 +199,7 @@ const addPerwira = () => {
         nama: '',
         pangkat_korps: '',
         nrp: '',
+        aktif: true,
         tgl_1: '-',
         tgl_2: '-',
         tgl_3: '-',
@@ -214,6 +216,27 @@ const removePerwira = (idx) => {
         form.perwiras.splice(idx, 1);
         if (props.revisi) hitungUlangRevisi(true);
     }
+};
+
+// Nonaktifkan / aktifkan perwira jaga: perwira nonaktif keluar dari rotasi, jadwal langsung disusun ulang.
+// Revisi: tanggal yang sudah lewat tetap, mulai hari ini dihitung ulang tanpa perwira nonaktif.
+const togglePerwiraAktif = (idx) => {
+    const p = form.perwiras[idx];
+    if (!p) return;
+    if (p.aktif !== false && activeIndexes(form.perwiras).length <= 1) {
+        Swal.fire({ icon: 'warning', title: 'Minimal satu perwira aktif', confirmButtonColor: '#2563eb' });
+        return;
+    }
+    p.aktif = p.aktif === false;
+    if (props.revisi) {
+        hitungUlangRevisi(true);
+        return;
+    }
+    generateJadwalJaga(false);
+    Swal.fire({
+        toast: true, position: 'top-end', timer: 3000, showConfirmButton: false, icon: 'success',
+        title: `${p.nama || 'Perwira'} ${p.aktif ? 'diaktifkan' : 'dinonaktifkan'}; jadwal jaga disesuaikan.`,
+    });
 };
 
 // Geser perwira naik/turun. Urutan baris = urutan rotasi:
@@ -349,14 +372,21 @@ const generateJadwalJaga = (showNotification = true) => {
     const startDate = `${y}-${String(m).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`;
 
     // Titik awal: lanjutan dari SP sebelumnya; jika tidak ada, pertahankan posisi siklus tabel saat ini
+    // Rotasi hanya untuk perwira aktif; perwira nonaktif tanggalnya '-'.
+    const aktif = activeIndexes(form.perwiras);
+    const aktifRows = aktif.map(i => form.perwiras[i]);
     const perwiraPhase = props.rotationAnchor
-        ? resolvePerwiraPhase(props.rotationAnchor, form.perwiras, startDate)
-        : (phaseFromTable(form.perwiras, y, m, startDate) ?? resolvePerwiraPhase(null, form.perwiras, startDate));
+        ? resolvePerwiraPhase(props.rotationAnchor, aktifRows, startDate)
+        : (phaseFromTable(aktifRows, y, m, startDate) ?? resolvePerwiraPhase(null, aktifRows, startDate));
     let divisiStart = resolveDivisiStart(props.rotationAnchor, form.anggotas.length, startDate);
     if (divisiStart === null) divisiStart = Math.max(0, findDivisiOnDay(form.anggotas, startDay));
 
     // 1. Tanggal Perwira Jaga: siklus putaran penuh + putaran off bergiliran, bersambung dari bulan sebelumnya
-    const { rows, columns } = buildPerwiraTable(form.perwiras.length, perwiraPhase, startDay, endDay);
+    // Bila SP sebelumnya di luar pola resmi atau susunan perwira berubah: lanjutkan antrean jaga terakhir.
+    const hasil = planFromPrevious(props.rotationAnchor, aktifRows, startDate, startDay, endDay)
+        || buildPerwiraTable(aktif.length, perwiraPhase, startDay, endDay);
+    const columns = hasil.columns;
+    const rows = expandRows(form.perwiras.length, aktif, hasil.rows);
     form.perwiras.forEach((p, r) => {
         for (let colIdx = 1; colIdx <= 7; colIdx++) {
             p[`tgl_${colIdx}`] = rows[r][colIdx - 1];
@@ -661,7 +691,7 @@ const submit = () => {
                                     v-for="(p, idx) in form.perwiras" 
                                     :key="idx" 
                                     class="transition"
-                                    :class="isRowPerwiraTertua(p, idx) ? 'bg-amber-50/60 ring-1 ring-amber-300' : 'hover:bg-slate-50/50'"
+                                    :class="[isRowPerwiraTertua(p, idx) ? 'bg-amber-50/60 ring-1 ring-amber-300' : 'hover:bg-slate-50/50', p.aktif === false ? 'opacity-50 bg-slate-50' : '']"
                                 >
                                     <td class="p-1 text-center font-bold text-slate-500">
                                         <div class="flex flex-col items-center gap-0.5">
@@ -732,7 +762,17 @@ const submit = () => {
                                     <td class="p-1 w-12"><input type="text" v-model="p.tgl_5" class="w-full p-1.5 text-xs text-center border border-slate-200 rounded-lg" /></td>
                                     <td class="p-1 w-12"><input type="text" v-model="p.tgl_6" class="w-full p-1.5 text-xs text-center border border-slate-200 rounded-lg" /></td>
                                     <td v-if="hasCol7" class="p-1 w-12"><input type="text" v-model="p.tgl_7" class="w-full p-1.5 text-xs text-center border border-slate-200 rounded-lg" /></td>
-                                    <td class="p-2 text-center">
+                                    <td class="p-2 text-center whitespace-nowrap">
+                                        <button
+                                            type="button"
+                                            @click="togglePerwiraAktif(idx)"
+                                            class="mr-1 px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
+                                            :class="p.aktif === false ? 'bg-slate-200 text-slate-600 hover:bg-emerald-100 hover:text-emerald-800' : 'bg-emerald-100 text-emerald-800 hover:bg-slate-200 hover:text-slate-700'"
+                                            :aria-pressed="p.aktif !== false"
+                                            :title="p.aktif === false ? 'Aktifkan lagi: masuk rotasi, jadwal disusun ulang' : 'Nonaktifkan: keluar dari rotasi, jadwal disusun ulang'"
+                                        >
+                                            {{ p.aktif === false ? 'Nonaktif' : 'Aktif' }}
+                                        </button>
                                         <button 
                                             @click="removePerwira(idx)" 
                                             type="button" 

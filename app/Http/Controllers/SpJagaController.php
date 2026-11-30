@@ -223,6 +223,7 @@ class SpJagaController extends Controller
                     'nama' => $p->nama,
                     'pangkat_korps' => $p->pangkat_korps ?? '',
                     'nrp' => $p->nrp ?? '',
+                    'aktif' => $p->aktif !== false,
                 ])->values(),
                 'anggotas' => $previousSp->anggotas->map(fn ($a) => [
                     'divisi_no' => (int) $a->divisi_no,
@@ -253,6 +254,7 @@ class SpJagaController extends Controller
             'tanggal_surat' => 'required|date',
             'ttd_type' => 'required|in:tte,manual',
             'perwiras' => 'required|array|min:1',
+            'perwiras.*.aktif' => 'nullable|boolean',
             'anggotas' => 'required|array|min:1',
         ]);
 
@@ -265,7 +267,8 @@ class SpJagaController extends Controller
         $nomorSprin = "Sprin/ {$nomorUrut} /{$bulanRomawi}/{$tahunInput}";
 
         // Hitung total personel
-        $totalPersonel = count($request->perwiras);
+        $this->pastikanAdaPerwiraAktif($request->perwiras);
+        $totalPersonel = count(array_filter($request->perwiras, [SpJagaPerwira::class, 'tampil']));
         foreach ($request->anggotas as $div) {
             $items = $div['anggota_items'] ?? [];
             $totalPersonel += count($items);
@@ -330,6 +333,14 @@ class SpJagaController extends Controller
         return redirect()->route('sp-jaga.index')->with('success', 'Surat Perintah Jaga berhasil dibuat.');
     }
 
+    /** Minimal satu perwira jaga aktif. */
+    private function pastikanAdaPerwiraAktif(array $perwiras): void
+    {
+        if (!collect($perwiras)->contains(fn ($p) => SpJagaPerwira::aktifInput((array) $p))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['perwiras' => 'Minimal satu perwira jaga harus aktif.']);
+        }
+    }
+
     /** Simpan Perwira Jaga (Lampiran 1) & Anggota Jaga Divisi (Lampiran 2) sebuah SP. */
     private function simpanJadwal(SpJaga $spJaga, array $perwiras, array $anggotas): void
     {
@@ -341,6 +352,7 @@ class SpJagaController extends Controller
                 'nama' => $p['nama'],
                 'pangkat_korps' => $p['pangkat_korps'] ?? '',
                 'nrp' => $p['nrp'] ?? '',
+                'aktif' => SpJagaPerwira::aktifInput($p),
                 'tgl_1' => $p['tgl_1'] ?? '-',
                 'tgl_2' => $p['tgl_2'] ?? '-',
                 'tgl_3' => $p['tgl_3'] ?? '-',
@@ -497,10 +509,12 @@ class SpJagaController extends Controller
             'tmt_mulai' => 'required|date',
             'tmt_selesai' => 'required|date',
             'perwiras' => 'required|array|min:1',
+            'perwiras.*.aktif' => 'nullable|boolean',
             'anggotas' => 'required|array|min:1',
         ]);
 
-        $totalPersonel = count($request->perwiras);
+        $this->pastikanAdaPerwiraAktif($request->perwiras);
+        $totalPersonel = count(array_filter($request->perwiras, [SpJagaPerwira::class, 'tampil']));
         foreach ($request->anggotas as $div) {
             $totalPersonel += count($div['anggota_items'] ?? []);
         }
@@ -593,6 +607,7 @@ class SpJagaController extends Controller
             'tanggal_surat' => 'required|date',
             'ttd_type' => 'required|in:tte,manual',
             'perwiras' => 'required|array|min:1',
+            'perwiras.*.aktif' => 'nullable|boolean',
             'anggotas' => 'required|array|min:1',
         ]);
 
@@ -602,7 +617,8 @@ class SpJagaController extends Controller
         $nomorUrut = trim((string)($request->nomor_urut ?: $spJaga->nomor_urut ?: '29'));
         $nomorSprin = "Sprin/ {$nomorUrut} /{$bulanRomawi}/{$tahunInput}";
 
-        $totalPersonel = count($request->perwiras);
+        $this->pastikanAdaPerwiraAktif($request->perwiras);
+        $totalPersonel = count(array_filter($request->perwiras, [SpJagaPerwira::class, 'tampil']));
         foreach ($request->anggotas as $div) {
             $items = $div['anggota_items'] ?? [];
             $totalPersonel += count($items);
@@ -669,6 +685,7 @@ class SpJagaController extends Controller
                 'nama' => $p['nama'],
                 'pangkat_korps' => $p['pangkat_korps'] ?? '',
                 'nrp' => $p['nrp'] ?? '',
+                'aktif' => SpJagaPerwira::aktifInput($p),
                 'tgl_1' => $p['tgl_1'] ?? '-',
                 'tgl_2' => $p['tgl_2'] ?? '-',
                 'tgl_3' => $p['tgl_3'] ?? '-',
@@ -912,6 +929,9 @@ class SpJagaController extends Controller
 
         // 1. Broadcast ke Perwira Jaga
         foreach ($spJaga->perwiras as $perwira) {
+            if (!$perwira->punyaTanggal()) {
+                continue; // perwira nonaktif tanpa tanggal jaga
+            }
             $user = $perwira->user ?: User::where('name', $perwira->nama)->orWhere('nrp', $perwira->nrp)->first();
             $phone = $user?->phone;
 

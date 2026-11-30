@@ -5,6 +5,7 @@ import { ref, computed, watch } from 'vue';
 import Swal from 'sweetalert2';
 import {
     buildPerwiraTable, buildDivisiTexts, resolvePerwiraPhase, resolveDivisiStart, defaultDivisiStart, perwiraAtPhase, phaseForPerwira,
+    planFromPrevious, activeIndexes, expandRows,
 } from '@/Utils/spJagaRotation';
 
 const props = defineProps({
@@ -124,7 +125,7 @@ const form = useForm({
     perwira_tertua_jabatan: prev?.perwira_tertua_jabatan || 'Dan Unit 1 Lid Den Intel Kodaeral V',
 
     // Perwira Jaga & Anggota Divisi (tanggal diisi oleh generateJadwalJaga)
-    perwiras: basePerwiras.map(p => ({ ...p, user_id: p.user_id || '', ...emptyTgl })),
+    perwiras: basePerwiras.map(p => ({ ...p, user_id: p.user_id || '', aktif: p.aktif !== false, ...emptyTgl })),
     anggotas: baseAnggotas.map((a, idx) => ({
         divisi_no: a.divisi_no || idx + 1,
         tanggal_list_text: '',
@@ -217,6 +218,7 @@ const addPerwira = () => {
         nama: '',
         pangkat_korps: '',
         nrp: '',
+        aktif: true,
         tgl_1: '-',
         tgl_2: '-',
         tgl_3: '-',
@@ -236,6 +238,7 @@ const removePerwira = (idx) => {
 // Geser perwira naik/turun. Urutan baris = urutan rotasi, jadi tanggal tetap di posisinya
 // dan perwira yang digeser mengambil giliran tanggal posisi barunya.
 const TGL_KEYS = ['tgl_1', 'tgl_2', 'tgl_3', 'tgl_4', 'tgl_5', 'tgl_6', 'tgl_7'];
+// Bila rotasi melanjutkan antrean SP sebelumnya, giliran melekat pada orangnya: tabel disusun ulang.
 const movePerwira = (idx, dir) => {
     const list = form.perwiras;
     const to = idx + dir;
@@ -243,7 +246,29 @@ const movePerwira = (idx, dir) => {
     const slotDates = list.map(p => TGL_KEYS.map(k => p[k]));
     const [row] = list.splice(idx, 1);
     list.splice(to, 0, row);
+    if (queuePlan.value || list.some(p => p.aktif === false)) {
+        generateJadwalJaga(false);
+        return;
+    }
     list.forEach((p, r) => TGL_KEYS.forEach((k, c) => { p[k] = slotDates[r][c]; }));
+};
+
+// Nonaktifkan / aktifkan perwira jaga: perwira nonaktif keluar dari rotasi, jadwal langsung disusun ulang.
+const togglePerwiraAktif = (idx) => {
+    const p = form.perwiras[idx];
+    if (!p) return;
+    if (p.aktif !== false && activeIndexes(form.perwiras).length <= 1) {
+        Swal.fire({ icon: 'warning', title: 'Minimal satu perwira aktif', confirmButtonColor: '#2563eb' });
+        return;
+    }
+    p.aktif = p.aktif === false;
+    queueShift.value = 0;
+    perwiraPhase.value = resolvePerwiraPhase(rotationAnchor, aktifList(), form.tmt_mulai);
+    generateJadwalJaga(false);
+    Swal.fire({
+        toast: true, position: 'top-end', timer: 3000, showConfirmButton: false, icon: 'success',
+        title: `${p.nama || 'Perwira'} ${p.aktif ? 'diaktifkan' : 'dinonaktifkan'}; jadwal jaga disesuaikan.`,
+    });
 };
 
 // Tambah / Hapus Anggota di Divisi
@@ -274,16 +299,38 @@ let isSyncingDates = false;
 // Posisi siklus perwira & index divisi pada tanggal TMT mulai (titik awal rotasi bulan ini)
 const perwiraPhase = ref(0);
 const divisiStart = ref(0);
+// Rotasi antrean (SP sebelumnya di luar pola resmi / susunan perwira berubah): hasil terakhir & geser manual
+const queuePlan = ref(null);
+const queueShift = ref(0);
+// Rotasi hanya untuk perwira aktif; index rotasi = posisi di daftar aktif.
+const aktifList = () => activeIndexes(form.perwiras).map(i => form.perwiras[i]);
 
 // Pilihan "Jaga hari pertama": tampilkan perwira pada posisi siklus, pilih = maju ke gilirannya
 const perwiraStart = computed({
-    get: () => perwiraAtPhase(form.perwiras.length, perwiraPhase.value),
-    set: (idx) => { perwiraPhase.value = phaseForPerwira(form.perwiras.length, perwiraPhase.value, idx); },
+    get: () => {
+        const aktif = activeIndexes(form.perwiras);
+        const q = queuePlan.value;
+        if (q) return aktif[q.queue[(q.offset + queueShift.value) % q.queue.length]];
+        return aktif[perwiraAtPhase(aktif.length, perwiraPhase.value)];
+    },
+    set: (fullIdx) => {
+        const aktif = activeIndexes(form.perwiras);
+        const idx = aktif.indexOf(fullIdx);
+        if (idx < 0) return;
+        const q = queuePlan.value;
+        if (q) {
+            const n = q.queue.length;
+            queueShift.value = (((q.queue.indexOf(idx) - q.offset) % n) + n) % n;
+            return;
+        }
+        perwiraPhase.value = phaseForPerwira(aktif.length, perwiraPhase.value, idx);
+    },
 });
 
 // Lanjutkan rotasi dari SP sebelumnya sesuai tanggal TMT mulai yang dipilih
 const syncStartFromAnchor = () => {
-    perwiraPhase.value = resolvePerwiraPhase(rotationAnchor, form.perwiras, form.tmt_mulai);
+    queueShift.value = 0;
+    perwiraPhase.value = resolvePerwiraPhase(rotationAnchor, aktifList(), form.tmt_mulai);
     divisiStart.value = resolveDivisiStart(rotationAnchor, form.anggotas.length, form.tmt_mulai)
         ?? defaultDivisiStart(form.anggotas.length, form.tmt_mulai);
 };
@@ -323,8 +370,16 @@ const generateJadwalJaga = (showNotification = true) => {
 
     const mName = (monthNames[m] || '').toUpperCase();
 
-    // 1. Tanggal Perwira Jaga: siklus putaran penuh + putaran off bergiliran, mulai dari perwiraPhase
-    const { rows, columns } = buildPerwiraTable(form.perwiras.length, perwiraPhase.value, startDay, endDay);
+    // 1. Tanggal Perwira Jaga: siklus putaran penuh + putaran off bergiliran, mulai dari perwiraPhase.
+    //    Bila SP sebelumnya di luar pola resmi atau susunan perwira berubah: lanjutkan antrean jaga terakhir.
+    const startDate = `${y}-${String(m).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`;
+    //    Perwira nonaktif tidak ikut rotasi (tanggalnya '-').
+    const aktif = activeIndexes(form.perwiras);
+    const aktifRows = aktif.map(i => form.perwiras[i]);
+    queuePlan.value = planFromPrevious(rotationAnchor, aktifRows, startDate, startDay, endDay, queueShift.value);
+    const hasil = queuePlan.value || buildPerwiraTable(aktif.length, perwiraPhase.value, startDay, endDay);
+    const columns = hasil.columns;
+    const rows = expandRows(form.perwiras.length, aktif, hasil.rows);
     form.perwiras.forEach((p, r) => {
         for (let colIdx = 1; colIdx <= 7; colIdx++) {
             p[`tgl_${colIdx}`] = rows[r][colIdx - 1];
@@ -656,7 +711,7 @@ const submit = () => {
                                     @change="generateJadwalJaga(false)"
                                     class="p-1.5 text-xs border border-slate-300 rounded-lg bg-slate-50 font-bold text-blue-700"
                                 >
-                                    <option v-for="(p, idx) in form.perwiras" :key="'ps-' + idx" :value="idx">{{ idx + 1 }}. {{ p.nama || '(tanpa nama)' }}</option>
+                                    <option v-for="(p, idx) in form.perwiras" :key="'ps-' + idx" :value="idx" :disabled="p.aktif === false">{{ idx + 1 }}. {{ p.nama || '(tanpa nama)' }}</option>
                                 </select>
                             </label>
                             <button 
@@ -694,7 +749,7 @@ const submit = () => {
                                     v-for="(p, idx) in form.perwiras" 
                                     :key="idx" 
                                     class="transition"
-                                    :class="isRowPerwiraTertua(p, idx) ? 'bg-amber-50/60 ring-1 ring-amber-300' : 'hover:bg-slate-50/50'"
+                                    :class="[isRowPerwiraTertua(p, idx) ? 'bg-amber-50/60 ring-1 ring-amber-300' : 'hover:bg-slate-50/50', p.aktif === false ? 'opacity-50 bg-slate-50' : '']"
                                 >
                                     <td class="p-1 text-center font-bold text-slate-500">
                                         <div class="flex flex-col items-center gap-0.5">
@@ -765,7 +820,17 @@ const submit = () => {
                                     <td class="p-1 w-12"><input type="text" v-model="p.tgl_5" class="w-full p-1.5 text-xs text-center border border-slate-200 rounded-lg" /></td>
                                     <td class="p-1 w-12"><input type="text" v-model="p.tgl_6" class="w-full p-1.5 text-xs text-center border border-slate-200 rounded-lg" /></td>
                                     <td v-if="hasCol7" class="p-1 w-12"><input type="text" v-model="p.tgl_7" class="w-full p-1.5 text-xs text-center border border-slate-200 rounded-lg" /></td>
-                                    <td class="p-2 text-center">
+                                    <td class="p-2 text-center whitespace-nowrap">
+                                        <button
+                                            type="button"
+                                            @click="togglePerwiraAktif(idx)"
+                                            class="mr-1 px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer"
+                                            :class="p.aktif === false ? 'bg-slate-200 text-slate-600 hover:bg-emerald-100 hover:text-emerald-800' : 'bg-emerald-100 text-emerald-800 hover:bg-slate-200 hover:text-slate-700'"
+                                            :aria-pressed="p.aktif !== false"
+                                            :title="p.aktif === false ? 'Aktifkan lagi: masuk rotasi, jadwal disusun ulang' : 'Nonaktifkan: keluar dari rotasi, jadwal disusun ulang'"
+                                        >
+                                            {{ p.aktif === false ? 'Nonaktif' : 'Aktif' }}
+                                        </button>
                                         <button 
                                             @click="removePerwira(idx)" 
                                             type="button" 
