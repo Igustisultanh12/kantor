@@ -43,7 +43,7 @@ const findPerson = (perwiras, person) => {
     return idx;
 };
 
-/** Urutan index perwira dalam satu siklus penuh. */
+/** Urutan index perwira dalam satu siklus penuh (mulai dari baris 0). */
 export const perwiraPattern = (count) => {
     const all = [...Array(count).keys()];
     if (count < 7) return all;
@@ -52,27 +52,53 @@ export const perwiraPattern = (count) => {
     return seq;
 };
 
+/*
+ * Posisi siklus ("phase") = awal * L + pos: siklus dimulai dari perwira `awal` (putaran penuh awal, awal+1, ...,
+ * lalu putaran libur yang meliburkan awal, awal+1, ... bergiliran), dan `pos` = hari ke berapa dalam siklus itu.
+ * Sesuai SP resmi April 2026: saat perwira ke-7 masuk, putaran penuh dimulai dari perwira yang sedang dapat giliran
+ * (Indra), lalu putaran libur dimulai dari Indra juga.
+ */
+const cycleLen = (count) => perwiraPattern(count).length;
+
+/** Perwira yang jaga t hari setelah posisi siklus `phase`. */
+const seqAt = (count, phase, t = 0) => {
+    const pattern = perwiraPattern(count);
+    const L = pattern.length;
+    const p = mod(phase, count * L);
+    return (pattern[mod((p % L) + t, L)] + Math.floor(p / L)) % count;
+};
+
+/** Posisi siklus t hari setelah `phase`. */
+const advance = (count, phase, t) => {
+    const L = cycleLen(count);
+    const p = mod(phase, count * L);
+    return Math.floor(p / L) * L + mod((p % L) + t, L);
+};
+
+/** Posisi siklus awal putaran penuh yang dimulai dari perwira `idx`. */
+const startAt = (count, idx) => mod(idx, count) * cycleLen(count);
+
 /**
  * Cari posisi siklus yang paling cocok dengan jadwal yang sudah ada
  * (days = [['YYYY-MM-DD', index], ...]), lalu kembalikan posisi siklus pada targetDate.
  * Hari-hari terakhir diberi bobot lebih besar agar sambungan ke bulan berikutnya tepat.
  */
-const matchPhase = (pattern, startDate, days, targetDate) => {
-    const L = pattern.length;
+const matchPhase = (count, startDate, days, targetDate) => {
+    const total = count * cycleLen(count);
     let best = -1;
     let bestPhase = null;
-    for (let p = 0; p < L; p++) {
+    for (let p = 0; p < total; p++) {
         let score = 0;
         for (const [date, idx] of days) {
             const off = daysBetween(startDate, date);
-            if (pattern[mod(p + off, L)] === idx) score += 1 + off;
+            if (seqAt(count, p, off) === idx) score += 1 + off;
         }
         if (score > best) {
             best = score;
             bestPhase = p;
         }
     }
-    return bestPhase === null ? null : mod(bestPhase + daysBetween(startDate, targetDate), L);
+    return bestPhase === null ? null : advance(count, bestPhase, daysBetween(startDate, targetDate));
 };
 
 /**
@@ -97,37 +123,34 @@ const nextAfterPrevious = (anchor, perwiras, startDate) => {
 
 /**
  * Posisi siklus perwira pada startDate. Rotasi selalu bersambung dari SP sebelumnya (tidak diulang dari no. 1),
- * termasuk saat perwira bertambah/berkurang.
+ * termasuk saat perwira bertambah/berkurang (alur SP resmi Feb–Jun 2026).
  * - 6 perwira atau kurang: tanpa libur, berurutan sesuai nomor baris.
- * - 7+ perwira: pola dengan libur (putaran penuh + putaran off bergiliran). Personel sama dengan SP sebelumnya:
- *   posisi pola dilanjutkan; susunan berubah: putaran penuh dimulai dari perwira berikutnya.
+ * - 7+ perwira: pola dengan libur. Personel sama dengan SP sebelumnya: posisi pola dilanjutkan;
+ *   susunan berubah: putaran penuh dimulai dari perwira berikutnya, lalu putaran libur mulai dari dia juga.
  * - Belum ada SP sebelumnya: hitung dari tanggal acuan siklus resmi.
  */
 export const resolvePerwiraPhase = (anchor, perwiras, startDate) => {
     const count = perwiras.length;
     if (!count || !startDate) return 0;
-    const pattern = perwiraPattern(count);
-    const L = pattern.length;
 
     const prevList = anchor?.perwiras || [];
     if (count >= 7 && anchor?.perwira_days?.length && anchor.start_date && prevList.length === count) {
         const map = prevList.map(p => findPerson(perwiras, p));
         if (map.every(i => i >= 0) && new Set(map).size === count) {
             const days = anchor.perwira_days.map(([date, i]) => [date, map[i]]);
-            const phase = matchPhase(pattern, anchor.start_date, days, startDate);
+            const phase = matchPhase(count, anchor.start_date, days, startDate);
             if (phase !== null) return phase;
         }
     }
 
     const next = nextAfterPrevious(anchor, perwiras, startDate);
-    if (next) return mod(next.base + next.gap, L);
+    if (next) return advance(count, startAt(count, next.base), next.gap);
 
-    return mod(daysBetween(PATTERN_REF_DATE, startDate), L);
+    return advance(count, 0, daysBetween(PATTERN_REF_DATE, startDate));
 };
 
 /** Posisi siklus dari tabel yang sedang diedit (dipakai Edit bila tidak ada SP sebelumnya). */
 export const phaseFromTable = (perwiras, year, month, startDate) => {
-    const pattern = perwiraPattern(perwiras.length);
     const mm = String(month).padStart(2, '0');
     const days = [];
     perwiras.forEach((p, i) => {
@@ -137,22 +160,13 @@ export const phaseFromTable = (perwiras, year, month, startDate) => {
         }
     });
     if (!days.length) return null;
-    return matchPhase(pattern, `${year}-${mm}-01`, days, startDate);
+    return matchPhase(perwiras.length, `${year}-${mm}-01`, days, startDate);
 };
 
-/** Majukan posisi siklus ke giliran berikutnya milik perwira `idx` (pilihan manual "jaga hari pertama"). */
-export const phaseForPerwira = (count, currentPhase, idx) => {
-    const pattern = perwiraPattern(count);
-    for (let t = 0; t < pattern.length; t++) {
-        if (pattern[mod(currentPhase + t, pattern.length)] === idx) return mod(currentPhase + t, pattern.length);
-    }
-    return currentPhase;
-};
+/** Pilihan manual "jaga hari pertama": putaran penuh dimulai dari perwira `idx`. */
+export const phaseForPerwira = (count, currentPhase, idx) => (count ? startAt(count, idx) : currentPhase);
 
-export const perwiraAtPhase = (count, phase) => {
-    const pattern = perwiraPattern(count);
-    return pattern.length ? pattern[mod(phase, pattern.length)] : 0;
-};
+export const perwiraAtPhase = (count, phase) => (count ? seqAt(count, phase, 0) : 0);
 
 /**
  * Susun tabel tanggal perwira format lampiran resmi: kolom baru setiap giliran kembali ke atas daftar,
@@ -162,11 +176,10 @@ export const perwiraAtPhase = (count, phase) => {
 export const buildPerwiraTable = (count, phase, startDay, endDay) => {
     const rows = Array.from({ length: count }, () => Array(7).fill('-'));
     if (!count) return { rows, columns: 0 };
-    const pattern = perwiraPattern(count);
     let col = 0;
     let prev = -1;
     for (let d = startDay; d <= endDay; d++) {
-        const idx = pattern[mod(phase + d - startDay, pattern.length)];
+        const idx = seqAt(count, phase, d - startDay);
         if (prev >= 0 && idx <= prev) col++;
         if (col < 7) rows[idx][col] = String(d).padStart(2, '0');
         prev = idx;
@@ -248,10 +261,9 @@ export const recomputePerwiraFromDay = (oldRows, newRows, startDay, endDay, effD
         }
     }
 
-    // Pola resmi dimulai dari putaran penuh pada perwira `first`.
-    const pattern = perwiraPattern(aktif.length);
+    // Putaran penuh dimulai dari perwira `first`, lalu putaran libur mulai dari dia juga.
     for (let d = Math.max(effDay, startDay); d <= endDay && aktif.length; d++) {
-        days.push([d, aktif[pattern[mod(first + d - effDay, pattern.length)]]]);
+        days.push([d, aktif[seqAt(aktif.length, startAt(aktif.length, first), d - effDay)]]);
     }
 
     days.sort((a, b) => a[0] - b[0]);
