@@ -91,6 +91,23 @@ class SpJagaRevisiTest extends TestCase
             ->assertSessionHasErrors('perwiras');
     }
 
+    public function test_pending_sp_can_resend_tte_notification_to_pasops(): void
+    {
+        Http::fake(['*' => Http::response(['status' => true], 200)]);
+        $operator = $this->makeUser(['can_manage_sp_jaga' => true, 'phone' => '081200000001']);
+        $this->makeUser(['role' => 'pasops', 'phone' => '081200000009']);
+        $sp = $this->spTerbit($operator->id);
+        $sp->update(['status' => 'pending_signature']);
+
+        $this->actingAs($operator)->post("/sp-jaga/{$sp->id}/kirim-ulang-notif-pasops")->assertSessionHas('success');
+        $pesan = collect(Http::recorded())->map(fn ($r) => $r[0]->data()['msg'] ?? '')->filter(fn ($m) => str_contains($m, 'PENGAJUAN TTE'));
+        $this->assertCount(1, $pesan);
+
+        // SP yang sudah terbit tidak perlu dikirim ulang.
+        $sp->update(['status' => 'published']);
+        $this->actingAs($operator)->post("/sp-jaga/{$sp->id}/kirim-ulang-notif-pasops")->assertSessionHas('error');
+    }
+
     public function test_only_the_submitter_can_start_a_revision(): void
     {
         $pengaju = $this->makeUser(['can_manage_sp_jaga' => true, 'phone' => '081200000001']);

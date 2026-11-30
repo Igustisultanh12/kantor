@@ -327,6 +327,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sp-jaga/{id}/edit', [SpJagaController::class, 'edit'])->middleware('perm:duty_roster.manage')->name('sp-jaga.edit');
     Route::put('/sp-jaga/{id}', [SpJagaController::class, 'update'])->middleware('perm:duty_roster.manage')->name('sp-jaga.update');
     Route::delete('/sp-jaga/{id}', [SpJagaController::class, 'destroy'])->middleware('perm:duty_roster.manage')->name('sp-jaga.destroy');
+    Route::post('/sp-jaga/{id}/kirim-ulang-notif-pasops', [SpJagaController::class, 'kirimUlangNotifPasops'])->middleware(['perm:duty_roster.manage', 'throttle:5,1'])->name('sp-jaga.kirim-ulang-notif-pasops');
     Route::post('/sp-jaga/{id}/approve-tte', [SpJagaController::class, 'approveTte'])->middleware('perm:duty_roster.sign')->name('sp-jaga.approve-tte');
     Route::post('/sp-jaga/{id}/upload-manual-signed', [SpJagaController::class, 'uploadManualSigned'])->middleware('perm:duty_roster.sign')->name('sp-jaga.upload-manual-signed');
     Route::get('/sp-jaga/{id}/download-pdf', [SpJagaController::class, 'downloadPdf'])->name('sp-jaga.download-pdf');

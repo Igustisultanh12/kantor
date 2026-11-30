@@ -71,6 +71,32 @@ const approveTte = (sp) => {
     });
 };
 
+// Kirim ulang notifikasi pengajuan TTE ke Pasops (SP masih menunggu TTE)
+const kirimUlangNotifPasops = (sp) => {
+    Swal.fire({
+        title: 'Kirim Ulang Notifikasi?',
+        html: `<p class="text-xs text-slate-600">Notifikasi pengajuan TTE <b>${sp.nomor_sprin}</b> akan dikirim ulang ke Pasops (aplikasi & WhatsApp).</p>`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, Kirim Ulang',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#2563eb',
+        cancelButtonColor: '#64748b',
+    }).then((result) => {
+        if (result.isConfirmed) {
+            router.post(route('sp-jaga.kirim-ulang-notif-pasops', sp.id), {}, {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    const f = page.props.flash || {};
+                    if (f.error) Swal.fire('Gagal', f.error, 'error');
+                    else Swal.fire('Terkirim', f.success || 'Notifikasi telah dikirim ulang ke Pasops.', 'success');
+                },
+                onError: () => Swal.fire('Gagal', 'Notifikasi tidak dapat dikirim ulang. Coba lagi sebentar.', 'error'),
+            });
+        }
+    });
+};
+
 // ---------- Revisi SP yang sudah ditandatangani: OTP WhatsApp → form revisi ----------
 const pesanGalat = (e, cadangan) => e?.response?.data?.pesan || e?.response?.data?.message || cadangan;
 
@@ -369,6 +395,17 @@ const formatMonthName = (bulan, tahun) => {
                                             title="Upload Scan PDF Bertanda Tangan Basah"
                                         >
                                             <span>Upload Scan</span>
+                                        </button>
+
+                                        <!-- Kirim ulang notifikasi TTE ke Pasops (SP masih menunggu TTE) -->
+                                        <button
+                                            v-if="(isAdmin || isPasops) && sp.status === 'pending_signature' && sp.ttd_type === 'tte'"
+                                            @click="kirimUlangNotifPasops(sp)"
+                                            type="button"
+                                            class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs inline-flex items-center gap-1 transition cursor-pointer"
+                                            title="Kirim ulang notifikasi pengajuan TTE ke Pasops (aplikasi & WhatsApp)"
+                                        >
+                                            <span>Kirim Ulang Notif (Pasops)</span>
                                         </button>
 
                                         <!-- Revisi SP yang sudah ditandatangani (hanya pengaju, wajib OTP) -->

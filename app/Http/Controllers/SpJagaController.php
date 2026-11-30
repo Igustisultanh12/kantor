@@ -375,8 +375,23 @@ class SpJagaController extends Controller
         }
     }
 
-    /** Notifikasi in-app + WhatsApp ke Pasops bahwa SP (atau revisinya) menunggu TTE. */
-    private function notifPasops(SpJaga $spJaga, User $user): void
+    /** Kirim ulang notifikasi pengajuan TTE ke Pasops untuk SP yang masih menunggu TTE. */
+    public function kirimUlangNotifPasops($id)
+    {
+        $spJaga = SpJaga::findOrFail($id);
+        if ($spJaga->status !== 'pending_signature' || $spJaga->ttd_type !== 'tte') {
+            return back()->with('error', 'Notifikasi hanya bisa dikirim ulang untuk SP yang masih menunggu TTE Pasops.');
+        }
+
+        $terkirim = $this->notifPasops($spJaga, auth()->user());
+
+        return back()->with($terkirim ? 'success' : 'error', $terkirim
+            ? "Notifikasi pengajuan TTE {$spJaga->nomor_sprin} telah dikirim ulang ke Pasops."
+            : 'Notifikasi di aplikasi terkirim, tetapi WhatsApp ke Pasops gagal dikirim (nomor tidak ada atau gateway bermasalah).');
+    }
+
+    /** Notifikasi in-app + WhatsApp ke Pasops bahwa SP (atau revisinya) menunggu TTE. true = WhatsApp terkirim. */
+    private function notifPasops(SpJaga $spJaga, User $user): bool
     {
         \App\Support\SpJagaNotifier::pendingSignature($spJaga, $user);
         try {
@@ -398,10 +413,12 @@ class SpJagaController extends Controller
                          route('sp-jaga.index');
 
                 WhatsappService::sendMessage($pasops->phone, $pesan);
+                return true;
             }
         } catch (\Exception $e) {
             Log::warning("Gagal kirim notif Pasops TTE SP Jaga: " . $e->getMessage());
         }
+        return false;
     }
 
     /* =====================================================================
