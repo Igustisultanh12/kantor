@@ -60,13 +60,36 @@ export const perwiraPattern = (count) => {
  */
 const cycleLen = (count) => perwiraPattern(count).length;
 
-/** Perwira yang jaga t hari setelah posisi siklus `phase`. */
-const seqAt = (count, phase, t = 0) => {
-    const pattern = perwiraPattern(count);
-    const L = pattern.length;
-    const p = mod(phase, count * L);
-    return (pattern[mod((p % L) + t, L)] + Math.floor(p / L)) % count;
+/**
+ * Pola siklus relatif terhadap perwira awal `base`, dengan urutan libur yang ditukar (fitur "Tukar Libur").
+ * tukar = [[i, j], ...] index perwira (daftar aktif): giliran libur i dan j saling bertukar.
+ */
+const patternFrom = (count, base, tukar) => {
+    const all = [...Array(count).keys()];
+    if (count < 7 || !tukar?.length) return perwiraPattern(count);
+    const urut = [...all];
+    for (const [a, b] of tukar) {
+        const ia = urut.indexOf(mod(a - base, count));
+        const ib = urut.indexOf(mod(b - base, count));
+        if (ia >= 0 && ib >= 0) [urut[ia], urut[ib]] = [urut[ib], urut[ia]];
+    }
+    const seq = [...all];
+    for (const k of urut) seq.push(...all.filter(i => i !== k));
+    return seq;
 };
+
+/** Perwira yang jaga t hari setelah posisi siklus `phase`. */
+const seqAt = (count, phase, t = 0, tukar = []) => {
+    const L = cycleLen(count);
+    const p = mod(phase, count * L);
+    const base = Math.floor(p / L);
+    return (patternFrom(count, base, tukar)[mod((p % L) + t, L)] + base) % count;
+};
+
+/** Pasangan "Tukar Libur" ([{a: {nama, nrp}, b: {nama, nrp}}]) menjadi pasangan index di daftar perwira. */
+export const tukarIndex = (perwiras, tukarLibur) => (tukarLibur || [])
+    .map(t => [findPerson(perwiras, t?.a), findPerson(perwiras, t?.b)])
+    .filter(([a, b]) => a >= 0 && b >= 0 && a !== b);
 
 /** Posisi siklus t hari setelah `phase`. */
 const advance = (count, phase, t) => {
@@ -83,7 +106,7 @@ const startAt = (count, idx) => mod(idx, count) * cycleLen(count);
  * (days = [['YYYY-MM-DD', index], ...]), lalu kembalikan posisi siklus pada targetDate.
  * Hari-hari terakhir diberi bobot lebih besar agar sambungan ke bulan berikutnya tepat.
  */
-const matchPhase = (count, startDate, days, targetDate) => {
+const matchPhase = (count, startDate, days, targetDate, tukar = []) => {
     const total = count * cycleLen(count);
     let best = -1;
     let bestPhase = null;
@@ -91,7 +114,7 @@ const matchPhase = (count, startDate, days, targetDate) => {
         let score = 0;
         for (const [date, idx] of days) {
             const off = daysBetween(startDate, date);
-            if (seqAt(count, p, off) === idx) score += 1 + off;
+            if (seqAt(count, p, off, tukar) === idx) score += 1 + off;
         }
         if (score > best) {
             best = score;
@@ -149,7 +172,8 @@ export const resolvePerwiraPhase = (anchor, perwiras, startDate) => {
         const map = prevList.map(p => findPerson(perwiras, p));
         if (map.every(i => i >= 0) && new Set(map).size === count) {
             const days = anchor.perwira_days.map(([date, i]) => [date, map[i]]);
-            const phase = matchPhase(count, anchor.start_date, days, startDate);
+            // Pola SP sebelumnya dicocokkan dengan tukar libur yang berlaku di SP itu.
+            const phase = matchPhase(count, anchor.start_date, days, startDate, tukarIndex(perwiras, anchor.tukar_libur));
             if (phase !== null) return phase;
         }
     }
@@ -161,7 +185,7 @@ export const resolvePerwiraPhase = (anchor, perwiras, startDate) => {
 };
 
 /** Posisi siklus dari tabel yang sedang diedit (dipakai Edit bila tidak ada SP sebelumnya). */
-export const phaseFromTable = (perwiras, year, month, startDate) => {
+export const phaseFromTable = (perwiras, year, month, startDate, tukar = []) => {
     const mm = String(month).padStart(2, '0');
     const days = [];
     perwiras.forEach((p, i) => {
@@ -171,7 +195,7 @@ export const phaseFromTable = (perwiras, year, month, startDate) => {
         }
     });
     if (!days.length) return null;
-    return matchPhase(perwiras.length, `${year}-${mm}-01`, days, startDate);
+    return matchPhase(perwiras.length, `${year}-${mm}-01`, days, startDate, tukar);
 };
 
 /** Pilihan manual "jaga hari pertama": putaran penuh dimulai dari perwira `idx`. */
@@ -184,13 +208,13 @@ export const perwiraAtPhase = (count, phase) => (count ? seqAt(count, phase, 0) 
  * sehingga perwira yang off pada suatu putaran bernilai '-' di kolom tersebut.
  * @returns {{ rows: string[][], columns: number }} rows[i] berisi 7 nilai tgl_1..tgl_7
  */
-export const buildPerwiraTable = (count, phase, startDay, endDay) => {
+export const buildPerwiraTable = (count, phase, startDay, endDay, tukar = []) => {
     const rows = Array.from({ length: count }, () => Array(7).fill('-'));
     if (!count) return { rows, columns: 0 };
     let col = 0;
     let prev = -1;
     for (let d = startDay; d <= endDay; d++) {
-        const idx = seqAt(count, phase, d - startDay);
+        const idx = seqAt(count, phase, d - startDay, tukar);
         if (prev >= 0 && idx <= prev) col++;
         if (col < 7) rows[idx][col] = String(d).padStart(2, '0');
         prev = idx;
@@ -243,7 +267,7 @@ const matchRow = (rows, person) => {
  * @param newRows  baris perwira setelah diubah
  * @returns {{ rows: string[][], columns: number }}
  */
-export const recomputePerwiraFromDay = (oldRows, newRows, startDay, endDay, effDay) => {
+export const recomputePerwiraFromDay = (oldRows, newRows, startDay, endDay, effDay, tukarLibur = []) => {
     const count = newRows.length;
     const oldDays = [];
     oldRows.forEach((p, i) => {
@@ -274,7 +298,7 @@ export const recomputePerwiraFromDay = (oldRows, newRows, startDay, endDay, effD
 
     // Putaran penuh dimulai dari perwira `first`, lalu putaran libur mulai dari dia juga.
     for (let d = Math.max(effDay, startDay); d <= endDay && aktif.length; d++) {
-        days.push([d, aktif[seqAt(aktif.length, startAt(aktif.length, first), d - effDay)]]);
+        days.push([d, aktif[seqAt(aktif.length, startAt(aktif.length, first), d - effDay, tukarIndex(aktif.map(i => newRows[i]), tukarLibur))]]);
     }
 
     days.sort((a, b) => a[0] - b[0]);

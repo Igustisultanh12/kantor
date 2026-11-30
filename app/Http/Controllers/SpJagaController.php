@@ -218,6 +218,7 @@ class SpJagaController extends Controller
                 'perwira_tertua_nama' => $previousSp->perwira_tertua_nama,
                 'perwira_tertua_pangkat_nrp' => $previousSp->perwira_tertua_pangkat_nrp,
                 'perwira_tertua_jabatan' => $previousSp->perwira_tertua_jabatan,
+                'tukar_libur' => $previousSp->tukar_libur ?? [],
                 'perwiras' => $previousSp->perwiras->map(fn ($p) => [
                     'user_id' => $p->user_id ?? '',
                     'nama' => $p->nama,
@@ -255,6 +256,7 @@ class SpJagaController extends Controller
             'ttd_type' => 'required|in:tte,manual',
             'perwiras' => 'required|array|min:1',
             'perwiras.*.aktif' => 'nullable|boolean',
+            'tukar_libur' => 'nullable|array|max:10',
             'anggotas' => 'required|array|min:1',
         ]);
 
@@ -301,6 +303,7 @@ class SpJagaController extends Controller
             'perwira_tertua_nama' => $perwiraTertuaNama,
             'perwira_tertua_pangkat_nrp' => $perwiraTertuaPangkatNrp,
             'perwira_tertua_jabatan' => $perwiraTertuaJabatan,
+            'tukar_libur' => $this->tukarLiburInput($request),
             'total_personel_count' => $totalPersonel,
             'total_personel_terbilang' => $terbilang,
             'ttd_type' => $request->ttd_type,
@@ -331,6 +334,16 @@ class SpJagaController extends Controller
         }
 
         return redirect()->route('sp-jaga.index')->with('success', 'Surat Perintah Jaga berhasil dibuat.');
+    }
+
+    /** Tukar Libur dari form: [{a: {nama, nrp}, b: {nama, nrp}}], hanya pasangan yang lengkap. */
+    private function tukarLiburInput(Request $request): array
+    {
+        $orang = fn ($p) => ['nama' => trim((string) ($p['nama'] ?? '')), 'nrp' => trim((string) ($p['nrp'] ?? ''))];
+        return collect($request->input('tukar_libur', []))
+            ->filter(fn ($t) => is_array($t) && !empty($t['a']['nama']) && !empty($t['b']['nama']))
+            ->map(fn ($t) => ['a' => $orang($t['a']), 'b' => $orang($t['b'])])
+            ->values()->all();
     }
 
     /** Minimal satu perwira jaga aktif. */
@@ -527,6 +540,7 @@ class SpJagaController extends Controller
             'tmt_selesai' => 'required|date',
             'perwiras' => 'required|array|min:1',
             'perwiras.*.aktif' => 'nullable|boolean',
+            'tukar_libur' => 'nullable|array|max:10',
             'anggotas' => 'required|array|min:1',
         ]);
 
@@ -545,6 +559,7 @@ class SpJagaController extends Controller
                 'revisi_dari_id' => $asli->id,
                 'revisi_ke' => $revisiKe,
                 'revisi_alasan' => trim($request->alasan_revisi),
+                'tukar_libur' => $this->tukarLiburInput($request),
                 // Nomor & periode tetap mengikuti SP asli.
                 'nomor_sprin' => $asli->nomor_sprin,
                 'nomor_urut' => $asli->nomor_urut,
@@ -625,6 +640,7 @@ class SpJagaController extends Controller
             'ttd_type' => 'required|in:tte,manual',
             'perwiras' => 'required|array|min:1',
             'perwiras.*.aktif' => 'nullable|boolean',
+            'tukar_libur' => 'nullable|array|max:10',
             'anggotas' => 'required|array|min:1',
         ]);
 
@@ -664,6 +680,7 @@ class SpJagaController extends Controller
             'perwira_tertua_nama' => $perwiraTertuaNama,
             'perwira_tertua_pangkat_nrp' => $perwiraTertuaPangkatNrp,
             'perwira_tertua_jabatan' => $perwiraTertuaJabatan,
+            'tukar_libur' => $this->tukarLiburInput($request),
             'total_personel_count' => $totalPersonel,
             'total_personel_terbilang' => $terbilang,
             'ttd_type' => $request->ttd_type,

@@ -5,7 +5,7 @@ import { ref, computed } from 'vue';
 import Swal from 'sweetalert2';
 import {
     buildPerwiraTable, buildDivisiTexts, resolvePerwiraPhase, resolveDivisiStart, phaseFromTable, findDivisiOnDay,
-    recomputePerwiraFromDay, activeIndexes, expandRows, phaseForPerwira,
+    recomputePerwiraFromDay, activeIndexes, expandRows, phaseForPerwira, tukarIndex,
 } from '@/Utils/spJagaRotation';
 
 const props = defineProps({
@@ -94,6 +94,7 @@ const form = useForm({
     perwira_tertua_nama: props.spJaga.perwira_tertua_nama || props.spJaga.perwiras?.[0]?.nama || 'Indra Gunawan',
     perwira_tertua_pangkat_nrp: props.spJaga.perwira_tertua_pangkat_nrp || (props.spJaga.perwiras?.[0] ? `${props.spJaga.perwiras[0].pangkat_korps} NRP ${props.spJaga.perwiras[0].nrp}` : 'Kapten Laut (P) NRP 19739/P'),
     perwira_tertua_jabatan: props.spJaga.perwira_tertua_jabatan || 'Dan Unit 1 Lid Den Intel Kodaeral V',
+    tukar_libur: props.spJaga.tukar_libur || [],
     
     perwiras: props.spJaga.perwiras?.length > 0 ? props.spJaga.perwiras.map(p => ({
         user_id: p.user_id || '',
@@ -297,7 +298,7 @@ const hitungUlangRevisi = (beriTahu = true) => {
     }
 
     const effDay = hariIni > akhir ? endDay + 1 : now.getDate();
-    const { rows, columns } = recomputePerwiraFromDay(perwiraTerbit, form.perwiras, startDay, endDay, effDay);
+    const { rows, columns } = recomputePerwiraFromDay(perwiraTerbit, form.perwiras, startDay, endDay, effDay, form.tukar_libur);
     form.perwiras.forEach((p, r) => {
         for (let k = 1; k <= 7; k++) p[`tgl_${k}`] = rows[r][k - 1];
     });
@@ -313,6 +314,24 @@ const hitungUlangRevisi = (beriTahu = true) => {
             ? 'Periode SP sudah selesai; tanggal jaga tidak dihitung ulang.'
             : `Tanggal jaga perwira dihitung ulang mulai tanggal ${effDay}; tanggal sebelumnya tetap.`,
     });
+};
+
+
+// ---------- Tukar Libur: giliran libur dua perwira saling ditukar (pola 7+ perwira) ----------
+const tukarA = ref('');
+const tukarB = ref('');
+const tambahTukarLibur = () => {
+    const a = form.perwiras[Number(tukarA.value)];
+    const b = form.perwiras[Number(tukarB.value)];
+    if (!a || !b || a === b) return;
+    form.tukar_libur = [...(form.tukar_libur || []), { a: { nama: a.nama, nrp: a.nrp || '' }, b: { nama: b.nama, nrp: b.nrp || '' } }];
+    tukarA.value = '';
+    tukarB.value = '';
+    if (props.revisi) hitungUlangRevisi(true); else generateJadwalJaga(false);
+};
+const hapusTukarLibur = (i) => {
+    form.tukar_libur = (form.tukar_libur || []).filter((_, k) => k !== i);
+    if (props.revisi) hitungUlangRevisi(true); else generateJadwalJaga(false);
 };
 
 const addAnggotaToDivisi = (divIdx) => {
@@ -387,7 +406,7 @@ const generateJadwalJaga = (showNotification = true) => {
     const aktifRows = aktif.map(i => form.perwiras[i]);
     let perwiraPhase = props.rotationAnchor
         ? resolvePerwiraPhase(props.rotationAnchor, aktifRows, startDate)
-        : (phaseFromTable(aktifRows, y, m, startDate) ?? resolvePerwiraPhase(null, aktifRows, startDate));
+        : (phaseFromTable(aktifRows, y, m, startDate, tukarIndex(aktifRows, form.tukar_libur)) ?? resolvePerwiraPhase(null, aktifRows, startDate));
     // Pilihan manual "Jaga hari pertama" (kosong = otomatis bersambung dari SP sebelumnya)
     const mulaiIdx = perwiraMulai.value === '' ? -1 : aktif.indexOf(Number(perwiraMulai.value));
     if (mulaiIdx >= 0) perwiraPhase = phaseForPerwira(aktif.length, perwiraPhase, mulaiIdx);
@@ -395,7 +414,7 @@ const generateJadwalJaga = (showNotification = true) => {
     if (divisiStart === null) divisiStart = Math.max(0, findDivisiOnDay(form.anggotas, startDay));
 
     // 1. Tanggal Perwira Jaga: siklus putaran penuh + putaran off bergiliran, bersambung dari bulan sebelumnya
-    const hasil = buildPerwiraTable(aktif.length, perwiraPhase, startDay, endDay);
+    const hasil = buildPerwiraTable(aktif.length, perwiraPhase, startDay, endDay, tukarIndex(aktifRows, form.tukar_libur));
     const columns = hasil.columns;
     const rows = expandRows(form.perwiras.length, aktif, hasil.rows);
     form.perwiras.forEach((p, r) => {
@@ -693,6 +712,26 @@ const submit = () => {
                                 + Tambah Baris Perwira
                             </button>
                         </div>
+                    </div>
+
+                    <!-- Tukar Libur (pola dengan libur, 7+ perwira aktif): giliran libur dua perwira ditukar, terbawa ke SP berikutnya -->
+                    <div v-if="activeIndexes(form.perwiras).length >= 7" class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                        <span class="font-bold text-slate-700">Tukar libur:</span>
+                        <select v-model="tukarA" aria-label="Perwira pertama yang liburnya ditukar" class="p-1.5 border border-slate-300 rounded-lg bg-white">
+                            <option value="">-- Perwira --</option>
+                            <option v-for="(p, idx) in form.perwiras" :key="'ta-' + idx" :value="String(idx)" :disabled="p.aktif === false">{{ idx + 1 }}. {{ p.nama || '(tanpa nama)' }}</option>
+                        </select>
+                        <span class="text-slate-400" aria-hidden="true">&#8644;</span>
+                        <select v-model="tukarB" aria-label="Perwira kedua yang liburnya ditukar" class="p-1.5 border border-slate-300 rounded-lg bg-white">
+                            <option value="">-- Perwira --</option>
+                            <option v-for="(p, idx) in form.perwiras" :key="'tb-' + idx" :value="String(idx)" :disabled="p.aktif === false">{{ idx + 1 }}. {{ p.nama || '(tanpa nama)' }}</option>
+                        </select>
+                        <button type="button" @click="tambahTukarLibur" :disabled="!tukarA || !tukarB || tukarA === tukarB" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">Terapkan</button>
+                        <span v-for="(t, i) in form.tukar_libur" :key="'tl-' + i" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-100 text-amber-900 font-bold">
+                            {{ t.a.nama }} &#8644; {{ t.b.nama }}
+                            <button type="button" @click="hapusTukarLibur(i)" :aria-label="`Batalkan tukar libur ${t.a.nama} dan ${t.b.nama}`" class="ml-1 px-1 text-amber-700 hover:text-red-600 cursor-pointer">&times;</button>
+                        </span>
+                        <span v-if="!form.tukar_libur?.length" class="text-slate-500">Giliran libur dua perwira saling ditukar; jadwal disusun ulang dan berlanjut ke bulan berikutnya.</span>
                     </div>
 
                     <div class="overflow-x-auto">

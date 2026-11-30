@@ -25,6 +25,7 @@ class SpJaga extends Model
         'perwira_tertua_nama',
         'perwira_tertua_pangkat_nrp',
         'perwira_tertua_jabatan',
+        'tukar_libur',
         'total_personel_count',
         'total_personel_terbilang',
         'ttd_type',
@@ -46,6 +47,7 @@ class SpJaga extends Model
         'tmt_selesai' => 'date:Y-m-d',
         'tanggal_surat' => 'date:Y-m-d',
         'approved_at' => 'datetime',
+        'tukar_libur' => 'array',
     ];
 
     protected $appends = [

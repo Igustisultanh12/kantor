@@ -262,6 +262,8 @@ class DutyRoster
             // Jadwal perwira lengkap [tanggal, index perwira] untuk melanjutkan posisi siklus (termasuk putaran off)
             'perwira_days' => [],
             'divisi' => null,
+            // Pasangan Tukar Libur yang berlaku di SP ini (agar pola libur bulan berikutnya bersambung)
+            'tukar_libur' => $sp->tukar_libur ?? [],
         ];
 
         // Perwira dengan tanggal jaga terakhir; jika hari terakhir kosong, giliran tetap bergeser.
