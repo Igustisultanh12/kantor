@@ -48,9 +48,9 @@
     $jumlahKolomTgl = $hasTgl7 ? 7 : 6;
     $lebarKolomTgl = round(33.5 / $jumlahKolomTgl, 2);
 
-    $bwLogoPath = public_path('images/logo_tni_al_bw.png');
-    $colorLogoPath = public_path('images/logo_tni_al.png');
-    $logoSrc = file_exists($bwLogoPath) ? $bwLogoPath : (file_exists($colorLogoPath) ? $colorLogoPath : '');
+    // Logo hitam-putih dari SP resmi (Word Juni 2026), proporsi hampir persegi 186x181 px
+    $logoSrc = collect(['images/logo_sp_jaga.png', 'images/logo_tni_al_bw.png', 'images/logo_tni_al.png'])
+        ->map(fn ($f) => public_path($f))->first(fn ($f) => file_exists($f)) ?? '';
 @endphp
 <!DOCTYPE html>
 <html>
@@ -113,7 +113,7 @@
     {{-- Logo 2,43 cm; ruang sampai judul dipadatkan agar satu halaman A4 --}}
     <div class="center" style="margin-top: 0.15cm; height: 3cm;">
         @if($logoSrc)
-            <img src="{{ $logoSrc }}" style="width: 2.43cm; height: 2.45cm;" alt="Logo TNI AL" />
+            <img src="{{ $logoSrc }}" style="width: 2.43cm; height: auto;" alt="Logo TNI AL" />
         @endif
     </div>
 
