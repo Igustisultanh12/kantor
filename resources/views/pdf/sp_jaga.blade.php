@@ -42,6 +42,9 @@
     $pangkatPasiops = $pasiopsPangkatNrp ?? ($spJaga->penandatangan_pangkat_nrp ?: 'Mayor Laut (P) NRP 17456/P');
     $adaQr = $spJaga->ttd_type === 'tte' && $spJaga->status === 'published' && !empty($qr_base64);
 
+    // Tanggal surat dipisah: angka hari di tengah ruang kosong, bulan & tahun di ujung kanan garis
+    [$tglHari, $tglBulanTahun] = array_pad(explode(' ', $tglSuratBaku, 2), 2, '');
+
     // Perwira nonaktif tidak dicetak, kecuali sudah punya tanggal jaga (dinonaktifkan di tengah bulan)
     $perwiraLampiran = collect($spJaga->perwiras ?? [])->filter(fn ($p) => $p->aktif !== false || $p->punyaTanggal())->values();
     $hasTgl7 = $perwiraLampiran->contains(fn ($p) => !in_array(trim((string) $p->tgl_7), ['', '-'], true));
@@ -167,7 +170,7 @@
     {{-- Dikeluarkan di / pada tanggal, bergaris bawah --}}
     <table style="margin-left: 8.1cm; width: 8.9cm;">
         <tr><td style="width: 3cm;">Dikeluarkan di</td><td>Surabaya</td></tr>
-        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah" style="text-align: right;">{{ $tglSuratBaku }}</td></tr>
+        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah"><table style="width: 100%;"><tr><td class="center">{{ $tglHari }}</td><td style="text-align: right; white-space: nowrap; width: 1%;">{{ $tglBulanTahun }}</td></tr></table></td></tr>
     </table>
 
     <table style="width: 100%; margin-top: 0.1cm;">
@@ -213,7 +216,7 @@
                 <table style="width: 100%;">
                     <tr><td colspan="2" style="white-space: nowrap;">Lampiran Sprin Danden Intel Kodaeral V</td></tr>
                     <tr><td style="width: 1.9cm;">Nomor</td><td>{{ $nomorSprinBaku }}</td></tr>
-                    <tr><td class="garis-bawah">Tanggal</td><td class="garis-bawah" style="text-align: right;">{{ $tglSuratBaku }}</td></tr>
+                    <tr><td class="garis-bawah">Tanggal</td><td class="garis-bawah"><table style="width: 100%;"><tr><td class="center">{{ $tglHari }}</td><td style="text-align: right; white-space: nowrap; width: 1%;">{{ $tglBulanTahun }}</td></tr></table></td></tr>
                 </table>
             </td>
         </tr>
@@ -342,7 +345,7 @@
     <div class="baris"></div>
     <table style="margin-left: 8cm; width: 9cm;">
         <tr><td style="width: 3cm;">Dikeluarkan di</td><td>Surabaya</td></tr>
-        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah" style="text-align: right;">{{ $tglSuratBaku }}</td></tr>
+        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah"><table style="width: 100%;"><tr><td class="center">{{ $tglHari }}</td><td style="text-align: right; white-space: nowrap; width: 1%;">{{ $tglBulanTahun }}</td></tr></table></td></tr>
     </table>
     <div class="ttd" style="margin-top: 0.1cm;">
         <div>a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
