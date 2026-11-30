@@ -111,14 +111,25 @@ const nextAfterPrevious = (anchor, perwiras, startDate) => {
     const days = anchor?.perwira_days || [];
     if (!prev.length || !days.length) return null;
     const [lastDate, lastIdx] = days.reduce((a, b) => (b[0] > a[0] ? b : a));
+    const gap = daysBetween(lastDate, startDate) - 1;
+    // Perwira baru (tidak ada di SP sebelumnya) tidak langsung mendapat giliran pertama: ia masuk setelah
+    // semua perwira lama mendapat satu giliran (mis. Mukhriji di bawah Indra -> mulai 7 Des).
+    const lama = (i) => prev.some(p => findPerson([perwiras[i]], p) === 0);
+    const lewatiBaru = (base) => {
+        for (let s = 0; s < perwiras.length; s++) {
+            const i = mod(base + s, perwiras.length);
+            if (lama(i)) return i;
+        }
+        return base;
+    };
     for (let s = 0; s < prev.length; s++) {
         const i = findPerson(perwiras, prev[mod(lastIdx - s, prev.length)]);
         if (i >= 0) {
             // s > 0: perwira terakhir sudah tidak ada; lanjut setelah perwira lama yang masih ada.
-            return { base: mod(i + 1, perwiras.length), gap: daysBetween(lastDate, startDate) - 1 };
+            return { base: lewatiBaru(mod(i + 1, perwiras.length)), gap };
         }
     }
-    return { base: 0, gap: daysBetween(lastDate, startDate) - 1 };
+    return { base: 0, gap };
 };
 
 /**
