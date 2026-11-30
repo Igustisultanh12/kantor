@@ -80,6 +80,9 @@ class SpJagaRevisiTest extends TestCase
             ['nama' => 'Perwira Cuti', 'aktif' => false],
         ]))->assertSessionHasNoErrors();
 
+        // SP Desember dikeluarkan 30 November -> romawi mengikuti tanggal surat (XI), bukan periode (XII).
+        $this->assertSame('Sprin/ 60 /XI/2026', $sp->fresh()->nomor_sprin);
+
         $rows = SpJagaPerwira::where('sp_jaga_id', $sp->id)->orderBy('no_urut')->get();
         $this->assertSame([true, false], $rows->pluck('aktif')->all());
         $this->assertSame(2, (int) $sp->fresh()->total_personel_count); // 1 perwira aktif + 1 anggota
@@ -117,6 +120,21 @@ class SpJagaRevisiTest extends TestCase
         // SP yang sudah terbit tidak perlu dikirim ulang.
         $sp->update(['status' => 'published']);
         $this->actingAs($operator)->post("/sp-jaga/{$sp->id}/kirim-ulang-notif-pasops")->assertSessionHas('error');
+    }
+
+    public function test_fix_command_aligns_sprin_number_with_letter_date(): void
+    {
+        $pengaju = $this->makeUser(['can_manage_sp_jaga' => true]);
+        $sp = $this->spTerbit($pengaju->id); // periode November, tanggal surat 28 Oktober, nomor /XI/
+        $rev = SpJaga::create(['revisi_dari_id' => $sp->id, 'revisi_ke' => 1, 'nomor_sprin' => $sp->nomor_sprin, 'bulan' => 11, 'tahun' => 2026,
+            'tmt_mulai' => '2026-11-01', 'tmt_selesai' => '2026-11-30', 'tanggal_surat' => '2026-11-10', 'ttd_type' => 'tte', 'status' => 'published', 'created_by' => $pengaju->id, 'perwira_tertua_nama' => 'Perwira Uji', 'perwira_tertua_pangkat_nrp' => 'Kapten', 'total_personel_count' => 1, 'total_personel_terbilang' => 'Satu', 'verification_code' => 'TTE-SPJAGA-UJI-REV']);
+
+        $this->artisan('sp-jaga:perbaiki-nomor')->assertSuccessful();
+        $this->assertSame('Sprin/ 50 /XI/2026', $sp->fresh()->nomor_sprin); // pratinjau tidak mengubah
+
+        $this->artisan('sp-jaga:perbaiki-nomor', ['--simpan' => true])->assertSuccessful();
+        $this->assertSame('Sprin/ 50 /X/2026', $sp->fresh()->nomor_sprin);
+        $this->assertSame('Sprin/ 50 /X/2026', $rev->fresh()->nomor_sprin); // revisi ikut nomor SP asli
     }
 
     public function test_only_the_submitter_can_start_a_revision(): void

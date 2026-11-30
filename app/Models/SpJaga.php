@@ -50,6 +50,21 @@ class SpJaga extends Model
         'tukar_libur' => 'array',
     ];
 
+    private const ROMAWI = [1 => 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
+    /**
+     * Nomor Sprin: romawi bulan & tahun mengikuti TANGGAL SURAT dikeluarkan, bukan bulan periode jaga
+     * (SP Juni 2026 dikeluarkan Mei -> "/V/2026"; SP Desember dikeluarkan 30 Nov -> "/XI/2026").
+     *
+     * @return array{0: string, 1: string} [nomor_sprin, bulan_romawi]
+     */
+    public static function nomorSprin(string $nomorUrut, $tanggalSurat): array
+    {
+        $tgl = \Carbon\Carbon::parse($tanggalSurat ?: now());
+        $romawi = self::ROMAWI[(int) $tgl->format('n')];
+        return ["Sprin/ {$nomorUrut} /{$romawi}/{$tgl->format('Y')}", $romawi];
+    }
+
     protected $appends = [
         'tmt_mulai_formatted',
         'tmt_selesai_formatted',

@@ -264,9 +264,9 @@ class SpJagaController extends Controller
 
         $bulanInput = (int)$request->bulan;
         $tahunInput = (int)$request->tahun;
-        $bulanRomawi = $this->getRomanMonth($bulanInput);
         $nomorUrut = trim((string)($request->nomor_urut ?: '29'));
-        $nomorSprin = "Sprin/ {$nomorUrut} /{$bulanRomawi}/{$tahunInput}";
+        // Romawi & tahun nomor mengikuti tanggal surat dikeluarkan (mis. SP Desember dikeluarkan 30 Nov -> /XI/2026)
+        [$nomorSprin, $bulanRomawi] = SpJaga::nomorSprin($nomorUrut, $request->tanggal_surat);
 
         // Hitung total personel
         $this->pastikanAdaPerwiraAktif($request->perwiras);
@@ -646,9 +646,8 @@ class SpJagaController extends Controller
 
         $bulanInput = (int)$request->bulan;
         $tahunInput = (int)$request->tahun;
-        $bulanRomawi = $this->getRomanMonth($bulanInput);
         $nomorUrut = trim((string)($request->nomor_urut ?: $spJaga->nomor_urut ?: '29'));
-        $nomorSprin = "Sprin/ {$nomorUrut} /{$bulanRomawi}/{$tahunInput}";
+        [$nomorSprin, $bulanRomawi] = SpJaga::nomorSprin($nomorUrut, $request->tanggal_surat);
 
         $this->pastikanAdaPerwiraAktif($request->perwiras);
         $totalPersonel = count(array_filter($request->perwiras, [SpJagaPerwira::class, 'tampil']));
