@@ -909,7 +909,7 @@ class SpJagaController extends Controller
             'pasiopsNama',
             'pasiopsPangkatNrp'
         ));
-        $pdf->setPaper([0, 0, 609.45, 935.43], 'portrait'); // Ukuran Folio / F4
+        $pdf->setPaper('a4', 'portrait'); // A4; margin, font & tata letak mengikuti SP Jaga resmi (Word Juni 2026)
 
         $blnAngka = (int)$spJaga->bulan;
         $tahunAngka = (int)$spJaga->tahun;

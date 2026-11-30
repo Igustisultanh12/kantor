@@ -37,542 +37,322 @@
     $tmtSelesai = $spJaga->tmt_selesai ? $formatTglBaku($spJaga->tmt_selesai) : ('30 ' . $namaBulanBaku . ' ' . $tahunAngka);
     $tglSuratBaku = $spJaga->tanggal_surat ? $formatTglBaku($spJaga->tanggal_surat) : ('30 ' . $namaBulanBaku . ' ' . $tahunAngka);
 @endphp
+@php
+    $namaPasiops = $pasiopsNama ?? ($spJaga->penandatangan_nama ?: 'Roni Sumantri');
+    $pangkatPasiops = $pasiopsPangkatNrp ?? ($spJaga->penandatangan_pangkat_nrp ?: 'Mayor Laut (P) NRP 17456/P');
+    $adaQr = $spJaga->ttd_type === 'tte' && $spJaga->status === 'published' && !empty($qr_base64);
+
+    // Perwira nonaktif tidak dicetak, kecuali sudah punya tanggal jaga (dinonaktifkan di tengah bulan)
+    $perwiraLampiran = collect($spJaga->perwiras ?? [])->filter(fn ($p) => $p->aktif !== false || $p->punyaTanggal())->values();
+    $hasTgl7 = $perwiraLampiran->contains(fn ($p) => !in_array(trim((string) $p->tgl_7), ['', '-'], true));
+    $jumlahKolomTgl = $hasTgl7 ? 7 : 6;
+    $lebarKolomTgl = round(33.5 / $jumlahKolomTgl, 2);
+
+    $bwLogoPath = public_path('images/logo_tni_al_bw.png');
+    $colorLogoPath = public_path('images/logo_tni_al.png');
+    $logoSrc = file_exists($bwLogoPath) ? $bwLogoPath : (file_exists($colorLogoPath) ? $colorLogoPath : '');
+@endphp
 <!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
     <title>Surat Perintah Jaga - {{ $nomorSprinBaku }}</title>
+    {{--
+        Format mengikuti SP Jaga resmi (dokumen Word "7. Juni 2026"), dicetak di kertas A4:
+        margin atas 2 cm, kanan 1,5 cm, bawah 1,3 cm, kiri 2,5 cm (lebar isi 17 cm);
+        Arial 12 pt (kop, judul SP, DIPERINTAHKAN & judul lampiran 1: 11 pt; tabel lampiran 2: 10 pt);
+        spasi tunggal; satu baris kosong (~0,49 cm) antar-bagian seperti di dokumen.
+    --}}
     <style>
-        @page {
-            margin-top: 1.5cm;
-            margin-right: 1.5cm;
-            margin-bottom: 2cm;
-            margin-left: 1.5cm;
-            margin: 1.5cm 1.5cm 2cm 1.5cm;
-            size: 215mm 330mm portrait; /* Format F4 / Folio Resmi Kedinasan TNI */
-        }
+        @page { size: A4 portrait; margin: 2cm 1.5cm 1.3cm 2.5cm; }
 
-        body {
-            font-family: Arial, Helvetica, sans-serif;
-            font-size: 12pt;
-            line-height: 1.35;
-            color: #000000;
-            margin: 0;
-            padding: 0;
-        }
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 12pt; line-height: 1.15; color: #000; margin: 0; padding: 0; }
+        table { border-collapse: collapse; }
+        td, th { padding: 0; vertical-align: top; }
+        .page-break { page-break-before: always; }
+        .center { text-align: center; }
+        .justify { text-align: justify; }
+        .baris { height: 0.49cm; }          /* satu baris kosong Arial 12 pt spasi tunggal */
 
-        .page-break {
-            page-break-before: always;
-        }
+        /* Kop kiri: 11 pt, teks di tengah, garis bawah selebar kop */
+        .kop { width: 8.1cm; font-size: 11pt; text-align: center; white-space: nowrap; }
+        .kop .garis { border-bottom: 0.75pt solid #000; margin-top: 1pt; }
 
-        table {
-            border-collapse: collapse;
-            width: 100%;
-        }
+        /* Konsideran / diktum: label 3,85 cm + titik dua 0,4 cm, isi mulai 4,25 cm */
+        .diktum { width: 100%; }
+        .diktum td.label { width: 3.85cm; }
+        .diktum td.titik { width: 0.4cm; }
+        .diktum td.isi { text-align: justify; }
+        
+        /* Blok tanda tangan kanan (kotak teks di sisi kanan, teks di tengah) */
+        .ttd { margin-left: 8cm; width: 9cm; text-align: center; white-space: nowrap; }
+        .ttd-ruang { height: 1.47cm; text-align: center; }   /* 3 baris kosong */
+        .qr { width: 1.9cm; height: 1.9cm; }
 
-        .table-bordered {
-            border-collapse: collapse;
-            width: 100%;
-            font-size: 10pt;
-        }
+        /* Tabel lampiran: garis 0,5 pt */
+        .grid { width: 100%; table-layout: fixed; }
+        .grid th, .grid td { border: 0.5pt solid #000; padding: 1pt 4pt; vertical-align: middle; }
+        .grid th { font-weight: normal; text-align: center; }
 
-        .table-bordered th, .table-bordered td {
-            border: 1px solid #000000;
-            padding: 4px 6px;
-            text-align: left;
-        }
-
-        .table-bordered th {
-            text-align: center;
-            font-weight: bold;
-            text-transform: uppercase;
-        }
-
-        .text-center { text-align: center; }
-        .text-justify { text-align: justify; }
-        .text-right { text-align: right; }
-        .font-bold { font-weight: bold; }
-        .uppercase { text-transform: uppercase; }
-
-        .kop-surat {
-            width: 340px;
-            text-align: center;
-            margin-bottom: 5px;
-        }
-        .kop-surat .line1 { font-size: 11pt; font-weight: normal; }
-        .kop-surat .line2 { font-size: 11pt; font-weight: normal; }
-        .kop-surat .divider { border-bottom: 1.5px solid #000000; margin-top: 2px; }
-
-        .logo-tni {
-            display: block;
-            margin: 0 auto;
-            width: 120px;
-            height: auto;
-        }
-
-        .ttd-box {
-            width: 360px;
-            margin-left: auto;
-            text-align: center;
-            font-size: 11.5pt;
-        }
+        .catatan { width: 100%; }
+        .catatan td { text-align: justify; }
+        .garis-bawah { border-bottom: 0.75pt solid #000; }
     </style>
 </head>
 <body>
 
-    <!-- ========================================================================= -->
-    <!-- HALAMAN 1: SURAT PERINTAH (SP JAGA UTAMA)                                -->
-    <!-- ========================================================================= -->
-    <div style="width: 100%;">
-        
-        <!-- Kop Surat Kiri -->
-        <div class="kop-surat">
-            <div class="line1">KOMANDO DAERAH TNI ANGKATAN LAUT V</div>
-            <div class="line2">DETASEMEN INTELIJEN</div>
-            <div class="divider"></div>
-        </div>
+    {{-- ===================================================================== --}}
+    {{-- HALAMAN 1: SURAT PERINTAH                                              --}}
+    {{-- ===================================================================== --}}
+    <div class="kop">
+        <div>KOMANDO DAERAH TNI ANGKATAN LAUT V</div>
+        <div>DETASEMEN INTELIJEN</div>
+        <div class="garis"></div>
+    </div>
 
-        <!-- Logo Hitam Putih TNI AL Jalesveva Jayamahe -->
-        <div style="text-align: center; margin-top: 4px; margin-bottom: 4px;">
-            @php
-                $bwLogoPath = public_path('images/logo_tni_al_bw.png');
-                $colorLogoPath = public_path('images/logo_tni_al.png');
-                $logoSrc = file_exists($bwLogoPath) ? $bwLogoPath : (file_exists($colorLogoPath) ? $colorLogoPath : '');
-            @endphp
-            @if($logoSrc)
-                <img src="{{ $logoSrc }}" class="logo-tni" alt="Logo TNI AL" />
+    {{-- Logo 2,43 cm; ruang sampai judul dipadatkan agar satu halaman A4 --}}
+    <div class="center" style="margin-top: 0.15cm; height: 3cm;">
+        @if($logoSrc)
+            <img src="{{ $logoSrc }}" style="width: 2.43cm; height: 2.45cm;" alt="Logo TNI AL" />
+        @endif
+    </div>
+
+    <div class="center" style="font-size: 11pt;">SURAT PERINTAH</div>
+    <div class="center">Nomor: {{ $nomorSprinBaku }}</div>
+    <div class="baris"></div>
+
+    <table class="diktum">
+        <tr>
+            <td class="label">Menimbang</td>
+            <td class="titik">:</td>
+            <td class="isi">bahwa dalam rangka melaksanakan tugas jaga Siaga Sintel Kepada Perwira Sintel/Den Intel/Pam Denma Kodaeral V, maka perlu dikeluarkan surat perintah.</td>
+        </tr>
+        <tr><td colspan="3" class="baris"></td></tr>
+        <tr>
+            <td class="label">Dasar</td>
+            <td class="titik">:</td>
+            <td class="isi">Prosedur Tetap Dankodaeral V Nomor Protap/01/II/2015 tanggal 18 Maret 2015 tentang Pengamanan Basis TNI AL dan Obyek Vital di Ujung Surabaya.</td>
+        </tr>
+    </table>
+
+    <div class="baris"></div>
+    <div class="center" style="font-size: 11pt;">DIPERINTAHKAN</div>
+    <div class="baris"></div>
+
+    <table class="diktum">
+        <tr>
+            <td class="label">Kepada</td>
+            <td class="titik">:</td>
+            <td class="isi">{{ $penerimaDiktumKepada ?? (($spJaga->perwira_tertua_pangkat_nrp ?: 'Kapten Laut (P)') . ' ' . ($spJaga->perwira_tertua_nama ?: 'Indra Gunawan')) }}, {{ $perwiraTertuaJabatan ?? ($spJaga->perwira_tertua_jabatan ?: 'Dan Unit 1 Lid Den Intel Kodaeral V') }}, beserta {{ $totalPengikut ?? ($spJaga->total_personel_count > 1 ? $spJaga->total_personel_count - 1 : 26) }} ({{ $totalPengikutTerbilang ?? ($spJaga->total_personel_terbilang ?: 'Dua puluh enam') }}) orang sesuai lampiran.</td>
+        </tr>
+        <tr><td colspan="3" class="baris"></td></tr>
+        <tr>
+            <td class="label">Untuk</td>
+            <td class="titik">:</td>
+            <td class="isi">
+                <div>1.&nbsp;&nbsp;&nbsp;Seterimanya surat perintah ini disamping tugas dan tanggungjawab yang ada, ditunjuk menjabat sebagai Perwira Siaga dan Anggota Siaga Sintel Kodaeral V sesuai dengan Jadwal terlampir.</div>
+                <div class="baris"></div>
+                <div>2.&nbsp;&nbsp;&nbsp;Pelaksanaan TMT {{ $tmtMulai }} s.d. {{ $tmtSelesai }}</div>
+                <div class="baris"></div>
+                <div>3.&nbsp;&nbsp;&nbsp;Melaksanakan perintah ini dengan penuh rasa tanggung jawab, serta melaporkan hasil pelaksanaannya kepada Asintel Dankodaeral V dan Danden Intel Kodaeral V.</div>
+            </td>
+        </tr>
+    </table>
+
+    <div class="baris"></div>
+    <div>Selesai.</div>
+    <div class="baris"></div>
+
+    {{-- Dikeluarkan di / pada tanggal, bergaris bawah --}}
+    <table style="margin-left: 8.1cm; width: 8.9cm;">
+        <tr><td style="width: 3cm;">Dikeluarkan di</td><td>Surabaya</td></tr>
+        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah">{{ $tglSuratBaku }}</td></tr>
+    </table>
+
+    <table style="width: 100%; margin-top: 0.1cm;">
+        <tr>
+            {{-- Tembusan: sejajar baris pangkat penandatangan --}}
+            <td style="width: 8cm; vertical-align: bottom;">Tembusan:</td>
+            <td class="center" style="white-space: nowrap;">
+                <div>a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
+                <div>Pasiops,</div>
+                <div class="ttd-ruang">
+                    @if($adaQr)
+                        <img src="{{ $qr_base64 }}" class="qr" alt="QR TTE" />
+                    @endif
+                </div>
+                <div>{{ $namaPasiops }}</div>
+                <div>{{ $pangkatPasiops }}</div>
+            </td>
+        </tr>
+    </table>
+    <div class="baris"></div>
+    <table style="width: 5.2cm;">
+        <tr><td style="width: 0.7cm;">1.</td><td>Asintel Dankodaeral V</td></tr>
+        <tr><td class="garis-bawah">2.</td><td class="garis-bawah">Dandenma Kodaeral V</td></tr>
+    </table>
+    @if($adaQr)
+        <div style="font-size: 7pt; margin-top: 0.2cm; text-align: right;">TTE VALID: {{ $spJaga->verification_code }}</div>
+    @endif
+
+    {{-- ===================================================================== --}}
+    {{-- HALAMAN 2: LAMPIRAN 1 - DAFTAR NAMA PERWIRA JAGA                       --}}
+    {{-- ===================================================================== --}}
+    <div class="page-break"></div>
+    <table style="width: 100%;">
+        <tr>
+            <td style="width: 9.3cm;">
+                <div class="kop" style="width: 8.25cm;">
+                    <div>KOMANDO DAERAH TNI ANGKATAN LAUT V</div>
+                    <div>DETASEMEN INTELIJEN</div>
+                    <div class="garis"></div>
+                </div>
+            </td>
+            <td>
+                <table style="width: 100%;">
+                    <tr><td colspan="2" style="white-space: nowrap;">Lampiran Sprin Danden Intel Kodaeral V</td></tr>
+                    <tr><td style="width: 1.9cm;">Nomor</td><td>{{ $nomorSprinBaku }}</td></tr>
+                    <tr><td class="garis-bawah">Tanggal</td><td class="garis-bawah">{{ $tglSuratBaku }}</td></tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+    <div class="baris"></div>
+    <div class="baris"></div>
+
+    <div class="center" style="font-size: 11pt;">DAFTAR NAMA PERWIRA JAGA SINTEL KODAERAL V</div>
+    <div class="center" style="font-size: 11pt;">JL. STASIUN BENTENG UJUNG SURABAYA BULAN {{ $namaBulanTahun }}</div>
+    <div class="baris"></div>
+
+    {{-- Perbandingan lebar kolom sesuai dokumen: NO 6,1% / NAMA 22,7% / PANGKAT 23,5% / NRP 14,2% / TANGGAL 33,5% --}}
+    <table class="grid">
+        <thead>
+            <tr style="font-size: 11pt;">
+                <th style="width: 6.1%;">NO.</th>
+                <th style="width: 22.7%;">N A M A</th>
+                <th style="width: 23.5%;">PANGKAT, KORPS</th>
+                <th style="width: 14.2%;">NRP</th>
+                <th colspan="{{ $jumlahKolomTgl }}" style="width: 33.5%;">{{ $namaBulanTahun }}<br>TANGGAL</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($perwiraLampiran as $idx => $perwira)
+            <tr style="line-height: 2;">
+                <td>{{ $idx + 1 }}.</td>
+                <td>{{ $perwira->nama }}</td>
+                <td>{{ $perwira->pangkat_korps }}</td>
+                <td class="center">{{ $perwira->nrp }}</td>
+                @for($k = 1; $k <= $jumlahKolomTgl; $k++)
+                    <td style="width: {{ $lebarKolomTgl }}%;">{{ $perwira->{"tgl_{$k}"} ?: '-' }}</td>
+                @endfor
+            </tr>
+            @empty
+            <tr><td colspan="{{ 4 + $jumlahKolomTgl }}" class="center">Belum ada daftar perwira jaga.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
+
+    <div class="baris"></div>
+    <div class="baris"></div>
+    <div class="justify">Catatan:</div>
+    <table class="catatan">
+        <tr><td style="width: 0.635cm;"></td><td style="width: 0.635cm;">1.</td><td>Perwira Siaga Intel bertanggung jawab atas keamanan dan kebersihan kantor Sintel dan Kantor Tim Intel.</td></tr>
+        <tr><td></td><td>2.</td><td>Apabila anggota Jaga yang melaksanakan ijin/cuti, sehari sebelumnya laporan kepada Wadantim/Pasops.</td></tr>
+        <tr><td></td><td>3.</td><td>Apabila ada pertukaran/ganti jaga harap melaporkan ke Wadantim/Pasops.</td></tr>
+    </table>
+
+    <div class="baris"></div>
+    <div class="baris"></div>
+    <div class="ttd" style="margin-left: 7.8cm; width: 9.2cm;">
+        <div>a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
+        <div>Pasiops,</div>
+        <div class="ttd-ruang">
+            @if($adaQr)
+                <img src="{{ $qr_base64 }}" class="qr" alt="QR TTE" />
             @endif
         </div>
-
-        <!-- Judul Surat Perintah -->
-        <div style="text-align: center; margin-bottom: 14px;">
-            <div style="font-size: 12.5pt; font-weight: normal; text-decoration: underline; text-transform: uppercase;">
-                SURAT PERINTAH
-            </div>
-            <div style="font-size: 12pt; margin-top: 2px;">
-                Nomor: {{ $nomorSprinBaku }}
-            </div>
-        </div>
-
-        <!-- Konsideran: Menimbang & Dasar -->
-        <table style="width: 100%; margin-bottom: 8px; font-size: 12pt; border-collapse: collapse;">
-            <tr>
-                <td style="width: 140px; vertical-align: top; padding-bottom: 8px;">Menimbang</td>
-                <td style="width: 25px; vertical-align: top; text-align: center; padding-bottom: 8px;">:</td>
-                <td style="vertical-align: top; text-align: justify; padding-bottom: 8px; padding-left: 15px;">
-                    Bahwa dalam rangka melaksanakan tugas jaga Siaga Sintel Kepada Perwira Sintel/Den Intel/Pam Denma Kodaeral V, maka perlu dikeluarkan surat perintah.
-                </td>
-            </tr>
-            <tr>
-                <td style="vertical-align: top; padding-bottom: 8px;">Dasar</td>
-                <td style="vertical-align: top; text-align: center; padding-bottom: 8px;">:</td>
-                <td style="vertical-align: top; text-align: justify; padding-bottom: 8px; padding-left: 15px;">
-                    Prosedur Tetap Dankodaeral V Nomor Protap/01/II/2015 tanggal 18 Maret 2015 tentang Pengamanan Basis TNI AL dan Obyek Vital di Ujung Surabaya.
-                </td>
-            </tr>
-        </table>
-
-        <!-- DIPERINTAHKAN -->
-        <div style="text-align: center; font-weight: normal; margin: 12px 0; text-transform: uppercase; letter-spacing: 1px; font-size: 12pt;">
-            DIPERINTAHKAN
-        </div>
-
-        <!-- Diktum: Kepada & Untuk (Font 12pt) -->
-        <table style="width: 100%; margin-bottom: 10px; font-size: 12pt; border-collapse: collapse;">
-            <tr>
-                <td style="width: 140px; vertical-align: top; padding-bottom: 10px;">Kepada</td>
-                <td style="width: 25px; vertical-align: top; text-align: center; padding-bottom: 10px;">:</td>
-                <td style="vertical-align: top; text-align: justify; padding-bottom: 10px; padding-left: 15px;">
-                    {{ $penerimaDiktumKepada ?? (($spJaga->perwira_tertua_pangkat_nrp ?: 'Kapten Laut (P)') . ' ' . ($spJaga->perwira_tertua_nama ?: 'Indra Gunawan')) }}, {{ $perwiraTertuaJabatan ?? ($spJaga->perwira_tertua_jabatan ?: 'Dan Unit 1 Lid Den Intel Kodaeral V') }}, beserta {{ $totalPengikut ?? ($spJaga->total_personel_count > 1 ? $spJaga->total_personel_count - 1 : 26) }} ({{ $totalPengikutTerbilang ?? ($spJaga->total_personel_terbilang ?: 'Dua puluh enam') }}) orang sesuai lampiran.
-                </td>
-            </tr>
-            <tr>
-                <td style="vertical-align: top;">Untuk</td>
-                <td style="vertical-align: top; text-align: center;">:</td>
-                <td style="vertical-align: top; padding-left: 15px;">
-                    <table style="width: 100%; font-size: 12pt; border-collapse: collapse;">
-                        <tr>
-                            <td style="width: 25px; vertical-align: top; padding-bottom: 6px;">1.</td>
-                            <td style="vertical-align: top; text-align: justify; padding-bottom: 6px; padding-left: 8px;">
-                                Seterimanya surat perintah ini disamping tugas dan tanggung jawab yang ada, ditunjuk menjabat sebagai Perwira Siaga dan Anggota Siaga Sintel Kodaeral V sesuai dengan Jadwal terlampir.
-                            </td>
-                        </tr>
-                        <tr>
-                            <td style="width: 25px; vertical-align: top; padding-bottom: 6px;">2.</td>
-                            <td style="vertical-align: top; text-align: justify; padding-bottom: 6px; padding-left: 8px;">
-                                Pelaksanaan TMT {{ $tmtMulai }} s.d. {{ $tmtSelesai }}
-                            </td>
-                        </tr>
-                        <tr>
-                            <td style="vertical-align: top; padding-bottom: 6px;">3.</td>
-                            <td style="vertical-align: top; text-align: justify; padding-bottom: 6px; padding-left: 8px;">
-                                Melaksanakan perintah ini dengan penuh rasa tanggung jawab, serta melaporkan hasil pelaksanaannya kepada Asintel Dankodaeral V dan Danden Intel Kodaeral V.
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-        </table>
-
-        <div style="margin-bottom: 12px; font-size: 12pt;">Selesai.</div>
-
-        <!-- Kolom Tanda Tangan & Tanggal Keluar -->
-        <table style="width: 100%; margin-top: 4px;">
-            <tr>
-                <td style="width: 42%; vertical-align: bottom;">
-                    <!-- Tembusan -->
-                    <div style="font-size: 11pt; width: 220px;">
-                        <div style="margin-bottom: 4px;">Tembusan:</div>
-                        <div style="border-bottom: 1.5px solid #000; padding-bottom: 4px;">
-                            <ol style="margin: 0; padding-left: 18px;">
-                                <li>Asintel Dankodaeral V</li>
-                                <li>Dandenma Kodaeral V</li>
-                            </ol>
-                        </div>
-                    </div>
-                </td>
-                <td style="width: 58%; vertical-align: top;">
-                    <div class="ttd-box">
-                        <table style="width: 100%; text-align: left; margin-bottom: 3px; font-size: 11.5pt;">
-                            <tr>
-                                <td style="width: 100px;">Dikeluarkan di</td>
-                                <td style="width: 10px;">:</td>
-                                <td style="padding-left: 10px;">Surabaya</td>
-                            </tr>
-                            <tr>
-                                <td>pada tanggal</td>
-                                <td>:</td>
-                                <td style="padding-left: 10px;">{{ $tglSuratBaku }}</td>
-                            </tr>
-                        </table>
-                        <div style="border-bottom: 1px solid #000; margin-bottom: 4px;"></div>
-
-                        <div style="text-align: center;">
-                            <div style="font-size: 11.5pt; white-space: nowrap;">a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
-                            <div style="margin-bottom: 4px; font-size: 11.5pt;">Pasiops,</div>
-
-                            <!-- Area TTE QR Code vs TTD Basah -->
-                            @if($spJaga->ttd_type === 'tte' && $spJaga->status === 'published' && !empty($qr_base64))
-                                <div style="margin: 4px auto; text-align: center;">
-                                    <img src="{{ $qr_base64 }}" style="width: 75px; height: 75px; display: inline-block;" alt="QR TTE" />
-                                    <div style="font-size: 7.5pt; font-family: monospace; color: #333; margin-top: 2px;">
-                                        TTE VALID: {{ $spJaga->verification_code }}
-                                    </div>
-                                </div>
-                            @else
-                                <div style="height: 60px;"></div>
-                            @endif
-
-                            <div style="font-weight: normal; text-decoration: none; font-size: 12pt;">
-                                {{ $pasiopsNama ?? ($spJaga->penandatangan_nama ?: 'Roni Sumantri') }}
-                            </div>
-                            <div style="font-size: 11pt;">
-                                {{ $pasiopsPangkatNrp ?? ($spJaga->penandatangan_pangkat_nrp ?: 'Mayor Laut (P) NRP 17456/P') }}
-                            </div>
-                        </div>
-                    </div>
-                </td>
-            </tr>
-        </table>
-
+        <div>{{ $namaPasiops }}</div>
+        <div>{{ $pangkatPasiops }}</div>
     </div>
 
-    <!-- ========================================================================= -->
-    <!-- HALAMAN 2: LAMPIRAN 1 - TABEL PERWIRA JAGA SINTEL                         -->
-    <!-- ========================================================================= -->
-    <div class="page-break" style="width: 100%;">
-        
-        <!-- Header Lampiran -->
-        <table style="width: 100%; margin-bottom: 12px;">
-            <tr>
-                <td style="width: 45%; vertical-align: top;">
-                    <div class="kop-surat" style="width: 310px;">
-                        <div class="line1">KOMANDO DAERAH TNI ANGKATAN LAUT V</div>
-                        <div class="line2">DETASEMEN INTELIJEN</div>
-                        <div class="divider"></div>
-                    </div>
-                </td>
-                <td style="width: 55%; vertical-align: top; text-align: right; font-size: 11.5pt;">
-                    <div style="width: 350px; margin-left: auto; text-align: left;">
-                        <table style="width: 100%; font-size: 11.5pt;">
-                            <tr>
-                                <td style="vertical-align: top; width: 68px;">Lampiran</td>
-                                <td style="vertical-align: top; width: 10px;">:</td>
-                                <td style="padding-left: 8px; white-space: nowrap;">Sprin Danden Intel Kodaeral V</td>
-                            </tr>
-                            <tr>
-                                <td style="vertical-align: top;">Nomor</td>
-                                <td style="vertical-align: top;">:</td>
-                                <td style="padding-left: 8px; white-space: nowrap;">{{ $nomorSprinBaku }}</td>
-                            </tr>
-                            <tr>
-                                <td style="vertical-align: top;">Tanggal</td>
-                                <td style="vertical-align: top;">:</td>
-                                <td style="padding-left: 8px; white-space: nowrap;">{{ $tglSuratBaku }}</td>
-                            </tr>
-                        </table>
-                        <div style="border-bottom: 1px solid #000; margin-top: 3px;"></div>
-                    </div>
-                </td>
+    {{-- ===================================================================== --}}
+    {{-- HALAMAN 3: LAMPIRAN 2 - DAFTAR NAMA ANGGOTA JAGA                       --}}
+    {{-- ===================================================================== --}}
+    <div class="page-break"></div>
+    <div class="kop" style="width: 8.23cm;">
+        <div>KOMANDO DAERAH TNI ANGKATAN LAUT V</div>
+        <div>DETASEMEN INTELIJEN</div>
+        <div class="garis"></div>
+    </div>
+    <div class="baris"></div>
+
+    <div class="center" style="font-weight: bold;">DAFTAR NAMA ANGGOTA JAGA SINTEL KODAERAL V</div>
+    <div class="center" style="font-weight: bold;">JL. STASIUN BENTENG UJUNG SURABAYA BULAN {{ $namaBulanTahun }}</div>
+    <div class="baris"></div>
+
+    {{-- Perbandingan lebar kolom mengikuti dokumen (5,1 / 25,6 / 18,2 / 17,2 / 20,5 / 13,4 %), kolom NRP/NIP sedikit dilebarkan agar NIP 18 digit muat di A4; Arial 10 pt --}}
+    <table class="grid" style="font-size: 10pt;">
+        <thead>
+            <tr style="line-height: 1.5;">
+                <th style="width: 5.1%; font-weight: bold;">NO</th>
+                <th style="width: 23.4%; font-weight: bold;">TANGGAL</th>
+                <th style="width: 18.2%; font-weight: bold;">NAMA</th>
+                <th style="width: 17.2%; font-weight: bold;">PANGKAT/<br>KORPS</th>
+                <th style="width: 22.7%; font-weight: bold;">NRP/NIP</th>
+                <th style="width: 13.4%; font-weight: bold;">KET</th>
             </tr>
-        </table>
-
-        <!-- Judul Lampiran 1 (Font 12pt Bold) -->
-        <div style="text-align: center; margin-bottom: 12px;">
-            <div style="font-size: 12pt; font-weight: bold; text-transform: uppercase;">
-                DAFTAR NAMA PERWIRA JAGA SINTEL KODAERAL V
-            </div>
-            <div style="font-size: 12pt; font-weight: bold; text-transform: uppercase;">
-                JL. STASIUN BENTENG UJUNG SURABAYA BULAN {{ $namaBulanTahun }}
-            </div>
-        </div>
-
-        @php
-            $hasTgl7 = false;
-            // Perwira nonaktif tidak dicetak, kecuali sudah punya tanggal jaga (dinonaktifkan di tengah bulan)
-            $perwiraLampiran = collect($spJaga->perwiras ?? [])->filter(fn ($p) => $p->aktif !== false || $p->punyaTanggal())->values();
-            if ($perwiraLampiran->isNotEmpty()) {
-                foreach($perwiraLampiran as $p) {
-                    $v = trim($p->tgl_7 ?? '');
-                    if ($v !== '' && $v !== '-') {
-                        $hasTgl7 = true;
-                        break;
+            <tr style="line-height: 1.5;">
+                @foreach([1, 2, 3, 4, 5, 6] as $n)
+                    <th style="font-weight: bold;">{{ $n }}</th>
+                @endforeach
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($spJaga->anggotas as $idx => $divisi)
+                @php
+                    $items = is_array($divisi->anggota_items) ? $divisi->anggota_items : json_decode($divisi->anggota_items, true) ?? [];
+                    $tglClean = preg_replace('/[A-Za-z]+\s+[0-9]{4}/i', $namaBulanTahun, (string) $divisi->tanggal_list_text);
+                    if (!str_contains($tglClean, $namaBulanTahun)) {
+                        $tglClean .= ' ' . $namaBulanTahun;
                     }
-                }
-            }
-        @endphp
-        <!-- Tabel Perwira Jaga (Width 100% Fixed, Font 10pt di dalam tabel) -->
-        <table class="table-bordered" style="width: 100%; table-layout: fixed; margin-bottom: 10px; font-size: 10pt;">
-            <thead>
+                @endphp
                 <tr>
-                    <th style="width: 5%;">NO.</th>
-                    <th style="width: 25%;">N A M A</th>
-                    <th style="width: 20%;">PANGKAT, KORPS</th>
-                    <th style="width: 15%;">NRP</th>
-                    <th colspan="{{ $hasTgl7 ? 7 : 6 }}" style="width: 35%;">{{ $namaBulanTahun }}<br>TANGGAL</th>
+                    <td class="center">{{ $idx + 1 }}.</td>
+                    <td style="font-weight: bold;">{{ $tglClean }}</td>
+                    <td>@foreach($items as $item)<div>{{ $item['nama'] ?? '-' }}</div>@endforeach</td>
+                    <td>@foreach($items as $item)<div>{{ $item['pangkat_korps'] ?? '-' }}</div>@endforeach</td>
+                    <td>@foreach($items as $item)<div>{{ $item['nrp_nip'] ?? '-' }}</div>@endforeach</td>
+                    <td>@foreach($items as $item)<div>{{ $item['role_jaga'] ?? 'ANGGOTA' }}</div>@endforeach</td>
                 </tr>
-            </thead>
-            <tbody>
-                @forelse($perwiraLampiran as $idx => $perwira)
-                <tr>
-                    <td class="text-center" style="padding: 4px 2px;">{{ $idx + 1 }}.</td>
-                    <td style="padding: 4px 6px;">{{ $perwira->nama }}</td>
-                    <td style="padding: 4px 6px;">{{ $perwira->pangkat_korps }}</td>
-                    <td class="text-center" style="padding: 4px 4px;">{{ $perwira->nrp }}</td>
-                    <td class="text-center" style="padding: 4px 2px;">{{ $perwira->tgl_1 ?: '-' }}</td>
-                    <td class="text-center" style="padding: 4px 2px;">{{ $perwira->tgl_2 ?: '-' }}</td>
-                    <td class="text-center" style="padding: 4px 2px;">{{ $perwira->tgl_3 ?: '-' }}</td>
-                    <td class="text-center" style="padding: 4px 2px;">{{ $perwira->tgl_4 ?: '-' }}</td>
-                    <td class="text-center" style="padding: 4px 2px;">{{ $perwira->tgl_5 ?: '-' }}</td>
-                    <td class="text-center" style="padding: 4px 2px;">{{ $perwira->tgl_6 ?: '-' }}</td>
-                    @if($hasTgl7)
-                    <td class="text-center" style="padding: 4px 2px;">{{ $perwira->tgl_7 ?: '-' }}</td>
-                    @endif
-                </tr>
-                @empty
-                <tr>
-                    <td colspan="{{ $hasTgl7 ? 11 : 10 }}" class="text-center">Belum ada daftar perwira jaga.</td>
-                </tr>
-                @endforelse
-            </tbody>
-        </table>
+            @empty
+                <tr><td colspan="6" class="center">Belum ada data regu anggota jaga.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
 
-        <!-- Catatan SOP Jaga -->
-        <div style="font-size: 11pt; margin-bottom: 10px;">
-            <div style="font-weight: normal; margin-bottom: 2px;">Catatan:</div>
-            <table style="width: 100%; font-size: 11pt;">
-                <tr>
-                    <td style="width: 20px; vertical-align: top;">1.</td>
-                    <td style="text-align: justify; padding-left: 10px;">Perwira Siaga Intel bertanggung jawab atas keamanan dan kebersihan kantor Sintel dan Kantor Tim Intel.</td>
-                </tr>
-                <tr>
-                    <td style="vertical-align: top; padding-top: 2px;">2.</td>
-                    <td style="text-align: justify; padding-top: 2px; padding-left: 10px;">Apabila anggota Jaga yang melaksanakan ijin/cuti, sehari sebelumnya laporan kepada Wadantim/Pasops.</td>
-                </tr>
-                <tr>
-                    <td style="vertical-align: top; padding-top: 2px;">3.</td>
-                    <td style="text-align: justify; padding-top: 2px; padding-left: 10px;">Apabila ada pertukaran/ganti jaga harap melaporkan ke Wadantim/Pasops.</td>
-                </tr>
-            </table>
+    <div class="baris"></div>
+    <div>Catatan:</div>
+    <table class="catatan">
+        <tr><td style="width: 1.27cm;"></td><td style="width: 0.635cm;">1.</td><td>Anggota Siaga Sintel bertanggung jawab atas keamanan dan kebersihan kantor Sintel dan kantor Tim intel.</td></tr>
+        <tr><td></td><td>2.</td><td>Apabila anggota Divisi Jaga yang melaksanakan ijin / cuti, sehari sebelumnya laporan kepada Wadantim / Pasops.</td></tr>
+        <tr><td></td><td>3.</td><td>Apabila ada pertukaran/ganti jaga harap melaporkan ke Wadantim/Pasops.</td></tr>
+    </table>
+
+    <div class="baris"></div>
+    <table style="margin-left: 8cm; width: 9cm;">
+        <tr><td style="width: 3cm;">Dikeluarkan di</td><td>Surabaya</td></tr>
+        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah">{{ $tglSuratBaku }}</td></tr>
+    </table>
+    <div class="ttd" style="margin-top: 0.1cm;">
+        <div>a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
+        <div>Pasiops,</div>
+        <div class="ttd-ruang">
+            @if($adaQr)
+                <img src="{{ $qr_base64 }}" class="qr" alt="QR TTE" />
+            @endif
         </div>
-
-        <!-- Kolom Tanda Tangan Lampiran 1 -->
-        <table style="width: 100%; margin-top: 4px;">
-            <tr>
-                <td style="width: 42%;"></td>
-                <td style="width: 58%;">
-                    <div class="ttd-box">
-                        <div style="font-size: 11.5pt; white-space: nowrap;">a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
-                        <div style="margin-bottom: 4px; font-size: 11.5pt;">Pasiops,</div>
-
-                        @if($spJaga->ttd_type === 'tte' && $spJaga->status === 'published' && !empty($qr_base64))
-                            <div style="margin: 4px auto; text-align: center;">
-                                <img src="{{ $qr_base64 }}" style="width: 70px; height: 70px; display: inline-block;" alt="QR TTE" />
-                            </div>
-                        @else
-                            <div style="height: 60px;"></div>
-                        @endif
-
-                        <div style="font-weight: normal; text-decoration: none; font-size: 12pt;">
-                            {{ $pasiopsNama ?? ($spJaga->penandatangan_nama ?: 'Roni Sumantri') }}
-                        </div>
-                        <div style="font-size: 11pt;">
-                            {{ $pasiopsPangkatNrp ?? ($spJaga->penandatangan_pangkat_nrp ?: 'Mayor Laut (P) NRP 17456/P') }}
-                        </div>
-                    </div>
-                </td>
-            </tr>
-        </table>
-
-    </div>
-
-    <!-- ========================================================================= -->
-    <!-- HALAMAN 3: LAMPIRAN 2 - TABEL ANGGOTA JAGA SINTEL (KELOMPOK DIVISI)       -->
-    <!-- ========================================================================= -->
-    <div class="page-break" style="width: 100%;">
-        
-        <!-- Kop Kiri -->
-        <div class="kop-surat" style="width: 320px; margin-bottom: 8px;">
-            <div class="line1">KOMANDO DAERAH TNI ANGKATAN LAUT V</div>
-            <div class="line2">DETASEMEN INTELIJEN</div>
-            <div class="divider"></div>
-        </div>
-
-        <!-- Judul Lampiran 2 (Font 12pt Bold) -->
-        <div style="text-align: center; margin-bottom: 10px;">
-            <div style="font-size: 12pt; font-weight: bold; text-transform: uppercase;">
-                DAFTAR NAMA ANGGOTA JAGA SINTEL KODAERAL V
-            </div>
-            <div style="font-size: 12pt; font-weight: bold; text-transform: uppercase;">
-                JL. STASIUN BENTENG UJUNG SURABAYA BULAN {{ $namaBulanTahun }}
-            </div>
-        </div>
-
-        <!-- Tabel Anggota Jaga Divisi (Width 100% Fixed, Font di dalam tabel 10pt & 8.5pt NRP) -->
-        <table class="table-bordered" style="width: 100%; table-layout: fixed; margin-bottom: 10px; font-size: 10pt;">
-            <thead>
-                <tr>
-                    <th style="width: 4%;">NO</th>
-                    <th style="width: 21%;">TANGGAL</th>
-                    <th style="width: 25%;">NAMA</th>
-                    <th style="width: 17%;">PANGKAT/<br>KORPS</th>
-                    <th style="width: 22%;">NRP/NIP</th>
-                    <th style="width: 11%;">KET</th>
-                </tr>
-                <tr style="background-color: #fafafa; font-size: 9pt;">
-                    <th style="font-weight: normal; padding: 2px;">1</th>
-                    <th style="font-weight: normal; padding: 2px;">2</th>
-                    <th style="font-weight: normal; padding: 2px;">3</th>
-                    <th style="font-weight: normal; padding: 2px;">4</th>
-                    <th style="font-weight: normal; padding: 2px;">5</th>
-                    <th style="font-weight: normal; padding: 2px;">6</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($spJaga->anggotas as $idx => $divisi)
-                    @php
-                        $items = is_array($divisi->anggota_items) ? $divisi->anggota_items : json_decode($divisi->anggota_items, true) ?? [];
-                        $rawTgl = $divisi->tanggal_list_text;
-                        $tglClean = preg_replace('/[A-Za-z]+\s+[0-9]{4}/i', $namaBulanTahun, $rawTgl);
-                        if (!str_contains($tglClean, $namaBulanTahun)) {
-                            $tglClean .= ' ' . $namaBulanTahun;
-                        }
-                    @endphp
-                    <tr>
-                        <td class="text-center" style="vertical-align: middle; font-weight: normal; padding: 5px 2px;">{{ $idx + 1 }}.</td>
-                        <td class="text-center" style="vertical-align: middle; font-weight: bold; padding: 5px 4px; line-height: 1.35;">
-                            {{ $tglClean }}
-                        </td>
-                        <td style="vertical-align: middle; padding: 5px 6px; line-height: 1.45;">
-                            @foreach($items as $item)
-                                <div style="font-weight: normal; white-space: nowrap;">{{ $item['nama'] ?? '-' }}</div>
-                            @endforeach
-                        </td>
-                        <td style="vertical-align: middle; padding: 5px 6px; line-height: 1.45;">
-                            @foreach($items as $item)
-                                <div style="white-space: nowrap;">{{ $item['pangkat_korps'] ?? '-' }}</div>
-                            @endforeach
-                        </td>
-                        <td class="text-center" style="vertical-align: middle; padding: 5px 2px; line-height: 1.45; font-size: 8.5pt;">
-                            @foreach($items as $item)
-                                <div style="white-space: nowrap; letter-spacing: -0.2px;">{{ $item['nrp_nip'] ?? '-' }}</div>
-                            @endforeach
-                        </td>
-                        <td class="text-center" style="vertical-align: middle; padding: 5px 2px; line-height: 1.45;">
-                            @foreach($items as $item)
-                                <div style="font-weight: normal; white-space: nowrap;">{{ $item['role_jaga'] ?? 'ANGGOTA' }}</div>
-                            @endforeach
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="6" class="text-center">Belum ada data regu anggota jaga.</td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-
-        <!-- Catatan SOP Jaga -->
-        <div style="font-size: 11pt; margin-bottom: 8px;">
-            <div style="font-weight: normal; margin-bottom: 2px;">Catatan:</div>
-            <table style="width: 100%; font-size: 11pt;">
-                <tr>
-                    <td style="width: 20px; vertical-align: top;">1.</td>
-                    <td style="text-align: justify; padding-left: 10px;">Anggota Siaga Sintel bertanggung jawab atas keamanan dan kebersihan kantor Sintel dan kantor Tim intel.</td>
-                </tr>
-                <tr>
-                    <td style="vertical-align: top; padding-top: 2px;">2.</td>
-                    <td style="text-align: justify; padding-top: 2px; padding-left: 10px;">Apabila anggota Divisi Jaga yang melaksanakan ijin / cuti, sehari sebelumnya laporan kepada Wadantim / Pasops.</td>
-                </tr>
-                <tr>
-                    <td style="vertical-align: top; padding-top: 2px;">3.</td>
-                    <td style="text-align: justify; padding-top: 2px; padding-left: 10px;">Apabila ada pertukaran/ganti jaga harap melaporkan ke Wadantim/Pasops.</td>
-                </tr>
-            </table>
-        </div>
-
-        <!-- Kolom Tanda Tangan Lampiran 2 -->
-        <table style="width: 100%; margin-top: 4px;">
-            <tr>
-                <td style="width: 42%;"></td>
-                <td style="width: 58%;">
-                    <div class="ttd-box">
-                        <table style="width: 100%; text-align: left; margin-bottom: 3px; font-size: 11.5pt;">
-                            <tr>
-                                <td style="width: 100px;">Dikeluarkan di</td>
-                                <td style="width: 10px;">:</td>
-                                <td style="padding-left: 10px;">Surabaya</td>
-                            </tr>
-                            <tr>
-                                <td>pada tanggal</td>
-                                <td>:</td>
-                                <td style="padding-left: 10px;">{{ $tglSuratBaku }}</td>
-                            </tr>
-                        </table>
-                        <div style="border-bottom: 1px solid #000; margin-bottom: 4px;"></div>
-
-                        <div style="font-size: 11.5pt; white-space: nowrap;">a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
-                        <div style="margin-bottom: 4px; font-size: 11.5pt;">Pasiops,</div>
-
-                        @if($spJaga->ttd_type === 'tte' && $spJaga->status === 'published' && !empty($qr_base64))
-                            <div style="margin: 4px auto; text-align: center;">
-                                <img src="{{ $qr_base64 }}" style="width: 70px; height: 70px; display: inline-block;" alt="QR TTE" />
-                            </div>
-                        @else
-                            <div style="height: 60px;"></div>
-                        @endif
-
-                        <div style="font-weight: normal; text-decoration: none; font-size: 12pt;">
-                            {{ $pasiopsNama ?? ($spJaga->penandatangan_nama ?: 'Roni Sumantri') }}
-                        </div>
-                        <div style="font-size: 11pt;">
-                            {{ $pasiopsPangkatNrp ?? ($spJaga->penandatangan_pangkat_nrp ?: 'Mayor Laut (P) NRP 17456/P') }}
-                        </div>
-                    </div>
-                </td>
-            </tr>
-        </table>
-
+        <div>{{ $namaPasiops }}</div>
+        <div>{{ $pangkatPasiops }}</div>
     </div>
 
 </body>
