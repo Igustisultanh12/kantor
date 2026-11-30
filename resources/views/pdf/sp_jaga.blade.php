@@ -86,7 +86,8 @@
         
         /* Blok tanda tangan kanan (kotak teks di sisi kanan, teks di tengah) */
         .ttd { margin-left: 8cm; width: 9cm; text-align: center; white-space: nowrap; }
-        .ttd-ruang { height: 1.47cm; text-align: center; }   /* 3 baris kosong */
+        .ttd-ruang { height: 1.47cm; }      /* 3 baris kosong (TTD basah) */
+        .ttd-qr { padding: 2pt 0; text-align: center; }   /* QR TTE: tinggi mengikuti QR, tidak menimpa nama */
         .qr { width: 1.9cm; height: 1.9cm; }
 
         /* Tabel lampiran: garis 0,5 pt */
@@ -166,7 +167,7 @@
     {{-- Dikeluarkan di / pada tanggal, bergaris bawah --}}
     <table style="margin-left: 8.1cm; width: 8.9cm;">
         <tr><td style="width: 3cm;">Dikeluarkan di</td><td>Surabaya</td></tr>
-        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah">{{ $tglSuratBaku }}</td></tr>
+        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah" style="text-align: right;">{{ $tglSuratBaku }}</td></tr>
     </table>
 
     <table style="width: 100%; margin-top: 0.1cm;">
@@ -176,11 +177,11 @@
             <td class="center" style="white-space: nowrap;">
                 <div>a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
                 <div>Pasiops,</div>
-                <div class="ttd-ruang">
-                    @if($adaQr)
-                        <img src="{{ $qr_base64 }}" class="qr" alt="QR TTE" />
-                    @endif
-                </div>
+                @if($adaQr)
+                    <div class="ttd-qr"><img src="{{ $qr_base64 }}" class="qr" alt="QR TTE" /></div>
+                @else
+                    <div class="ttd-ruang"></div>
+                @endif
                 <div>{{ $namaPasiops }}</div>
                 <div>{{ $pangkatPasiops }}</div>
             </td>
@@ -212,7 +213,7 @@
                 <table style="width: 100%;">
                     <tr><td colspan="2" style="white-space: nowrap;">Lampiran Sprin Danden Intel Kodaeral V</td></tr>
                     <tr><td style="width: 1.9cm;">Nomor</td><td>{{ $nomorSprinBaku }}</td></tr>
-                    <tr><td class="garis-bawah">Tanggal</td><td class="garis-bawah">{{ $tglSuratBaku }}</td></tr>
+                    <tr><td class="garis-bawah">Tanggal</td><td class="garis-bawah" style="text-align: right;">{{ $tglSuratBaku }}</td></tr>
                 </table>
             </td>
         </tr>
@@ -266,11 +267,11 @@
     <div class="ttd" style="margin-left: 7.8cm; width: 9.2cm;">
         <div>a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
         <div>Pasiops,</div>
-        <div class="ttd-ruang">
-            @if($adaQr)
-                <img src="{{ $qr_base64 }}" class="qr" alt="QR TTE" />
-            @endif
-        </div>
+        @if($adaQr)
+            <div class="ttd-qr"><img src="{{ $qr_base64 }}" class="qr" alt="QR TTE" /></div>
+        @else
+            <div class="ttd-ruang"></div>
+        @endif
         <div>{{ $namaPasiops }}</div>
         <div>{{ $pangkatPasiops }}</div>
     </div>
@@ -341,16 +342,16 @@
     <div class="baris"></div>
     <table style="margin-left: 8cm; width: 9cm;">
         <tr><td style="width: 3cm;">Dikeluarkan di</td><td>Surabaya</td></tr>
-        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah">{{ $tglSuratBaku }}</td></tr>
+        <tr><td class="garis-bawah">pada tanggal</td><td class="garis-bawah" style="text-align: right;">{{ $tglSuratBaku }}</td></tr>
     </table>
     <div class="ttd" style="margin-top: 0.1cm;">
         <div>a.n. Komandan Detasemen Intelijen Kodaeral V,</div>
         <div>Pasiops,</div>
-        <div class="ttd-ruang">
-            @if($adaQr)
-                <img src="{{ $qr_base64 }}" class="qr" alt="QR TTE" />
-            @endif
-        </div>
+        @if($adaQr)
+            <div class="ttd-qr"><img src="{{ $qr_base64 }}" class="qr" alt="QR TTE" /></div>
+        @else
+            <div class="ttd-ruang"></div>
+        @endif
         <div>{{ $namaPasiops }}</div>
         <div>{{ $pangkatPasiops }}</div>
     </div>
