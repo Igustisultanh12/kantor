@@ -76,48 +76,32 @@ const matchPhase = (pattern, startDate, days, targetDate) => {
 };
 
 /**
- * Lanjutan rotasi dari SP sebelumnya (apa pun isinya, termasuk jadwal yang sudah terbit walau tidak rapi):
- * giliran diteruskan menurut siapa yang paling lama belum jaga di SP sebelumnya,
- * sehingga tiap perwira lama jaga lagi tepat satu putaran setelah giliran terakhirnya. Perwira baru masuk
- * setelah semua perwira lama mendapat satu giliran. Selanjutnya giliran berurutan tetap (tiap N hari).
- *
- * @param shift  geser titik awal (pilihan manual "jaga hari pertama")
- * @returns {{ rows: string[][], columns: number, queue: number[], offset: number } | null}
- *          null = tidak ada SP sebelumnya, pakai resolvePerwiraPhase + buildPerwiraTable (pola resmi).
+ * Perwira yang mendapat giliran pertama setelah hari jaga terakhir SP sebelumnya (index di daftar baru),
+ * beserta jumlah hari sejak hari terakhir itu. Rotasi tidak diulang dari no. 1: bila perwira terakhir sudah
+ * tidak ada, dicari perwira sebelumnya (urutan lama) yang masih ada, lalu giliran lanjut ke baris sesudahnya.
  */
-export const planFromPrevious = (anchor, perwiras, startDate, startDay, endDay, shift = 0) => {
-    const count = perwiras.length;
+const nextAfterPrevious = (anchor, perwiras, startDate) => {
     const prev = anchor?.perwiras || [];
-    if (!count || !anchor?.perwira_days?.length || !anchor.end_date || !startDate) return null;
-
-    const map = prev.map(p => findPerson(perwiras, p));
-    const days = anchor.perwira_days.map(([date, i]) => [date, map[i] ?? -1]).filter(([, i]) => i >= 0);
-
-    // Urutan antre: jaga terakhir paling awal di depan; yang belum pernah jaga (perwira baru) di belakang.
-    const last = new Map();
-    for (const [date, i] of days) if (!last.has(i) || date > last.get(i)) last.set(i, date);
-    const lama = [...last.keys()].sort((a, b) => (last.get(a) < last.get(b) ? -1 : last.get(a) > last.get(b) ? 1 : a - b));
-    const queue = [...lama, ...perwiras.map((_, i) => i).filter(i => !last.has(i))];
-
-    // Hari kosong antara akhir SP sebelumnya dan startDate tetap memutar giliran.
-    const offset = mod(daysBetween(anchor.end_date, startDate) - 1, count);
-    const rapat = Array.from({ length: count }, () => []);
-    for (let d = startDay; d <= endDay; d++) {
-        rapat[queue[mod(d - startDay + offset + shift, count)]].push(String(d).padStart(2, '0'));
+    const days = anchor?.perwira_days || [];
+    if (!prev.length || !days.length) return null;
+    const [lastDate, lastIdx] = days.reduce((a, b) => (b[0] > a[0] ? b : a));
+    for (let s = 0; s < prev.length; s++) {
+        const i = findPerson(perwiras, prev[mod(lastIdx - s, prev.length)]);
+        if (i >= 0) {
+            // s > 0: perwira terakhir sudah tidak ada; lanjut setelah perwira lama yang masih ada.
+            return { base: mod(i + 1, perwiras.length), gap: daysBetween(lastDate, startDate) - 1 };
+        }
     }
-    return {
-        rows: rapat.map(r => [...r, ...Array(7).fill('-')].slice(0, 7)),
-        columns: Math.max(...rapat.map(r => r.length)),
-        queue,
-        offset,
-    };
+    return { base: 0, gap: daysBetween(lastDate, startDate) - 1 };
 };
 
 /**
- * Posisi siklus perwira pada startDate.
- * 1) Personel sama dengan SP sebelumnya: cocokkan seluruh jadwal SP sebelumnya lalu lanjutkan.
- * 2) Jumlah/susunan perwira berubah: mulai dari perwira setelah yang jaga di hari terakhir.
- * 3) Belum ada SP sebelumnya: hitung dari tanggal acuan siklus resmi.
+ * Posisi siklus perwira pada startDate. Rotasi selalu bersambung dari SP sebelumnya (tidak diulang dari no. 1),
+ * termasuk saat perwira bertambah/berkurang.
+ * - 6 perwira atau kurang: tanpa libur, berurutan sesuai nomor baris.
+ * - 7+ perwira: pola dengan libur (putaran penuh + putaran off bergiliran). Personel sama dengan SP sebelumnya:
+ *   posisi pola dilanjutkan; susunan berubah: putaran penuh dimulai dari perwira berikutnya.
+ * - Belum ada SP sebelumnya: hitung dari tanggal acuan siklus resmi.
  */
 export const resolvePerwiraPhase = (anchor, perwiras, startDate) => {
     const count = perwiras.length;
@@ -126,7 +110,7 @@ export const resolvePerwiraPhase = (anchor, perwiras, startDate) => {
     const L = pattern.length;
 
     const prevList = anchor?.perwiras || [];
-    if (anchor?.perwira_days?.length && anchor.start_date && prevList.length === count) {
+    if (count >= 7 && anchor?.perwira_days?.length && anchor.start_date && prevList.length === count) {
         const map = prevList.map(p => findPerson(perwiras, p));
         if (map.every(i => i >= 0) && new Set(map).size === count) {
             const days = anchor.perwira_days.map(([date, i]) => [date, map[i]]);
@@ -135,12 +119,8 @@ export const resolvePerwiraPhase = (anchor, perwiras, startDate) => {
         }
     }
 
-    if (anchor?.perwira && anchor.end_date) {
-        let base = findPerson(perwiras, anchor.perwira);
-        if (base < 0) base = mod(anchor.perwira.index, count);
-        // Posisi base pada putaran penuh (index awal pola) lalu maju sesuai selisih hari
-        return mod(base + daysBetween(anchor.end_date, startDate) - 1, L);
-    }
+    const next = nextAfterPrevious(anchor, perwiras, startDate);
+    if (next) return mod(next.base + next.gap, L);
 
     return mod(daysBetween(PATTERN_REF_DATE, startDate), L);
 };

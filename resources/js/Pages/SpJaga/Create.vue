@@ -5,7 +5,7 @@ import { ref, computed, watch } from 'vue';
 import Swal from 'sweetalert2';
 import {
     buildPerwiraTable, buildDivisiTexts, resolvePerwiraPhase, resolveDivisiStart, defaultDivisiStart, perwiraAtPhase, phaseForPerwira,
-    planFromPrevious, activeIndexes, expandRows,
+    activeIndexes, expandRows,
 } from '@/Utils/spJagaRotation';
 
 const props = defineProps({
@@ -238,7 +238,7 @@ const removePerwira = (idx) => {
 // Geser perwira naik/turun. Urutan baris = urutan rotasi, jadi tanggal tetap di posisinya
 // dan perwira yang digeser mengambil giliran tanggal posisi barunya.
 const TGL_KEYS = ['tgl_1', 'tgl_2', 'tgl_3', 'tgl_4', 'tgl_5', 'tgl_6', 'tgl_7'];
-// Bila rotasi melanjutkan antrean SP sebelumnya, giliran melekat pada orangnya: tabel disusun ulang.
+// Ada perwira nonaktif: tabel disusun ulang agar tanggal tidak jatuh ke baris nonaktif.
 const movePerwira = (idx, dir) => {
     const list = form.perwiras;
     const to = idx + dir;
@@ -246,7 +246,7 @@ const movePerwira = (idx, dir) => {
     const slotDates = list.map(p => TGL_KEYS.map(k => p[k]));
     const [row] = list.splice(idx, 1);
     list.splice(to, 0, row);
-    if (queuePlan.value || list.some(p => p.aktif === false)) {
+    if (list.some(p => p.aktif === false)) {
         generateJadwalJaga(false);
         return;
     }
@@ -262,7 +262,6 @@ const togglePerwiraAktif = (idx) => {
         return;
     }
     p.aktif = p.aktif === false;
-    queueShift.value = 0;
     perwiraPhase.value = resolvePerwiraPhase(rotationAnchor, aktifList(), form.tmt_mulai);
     generateJadwalJaga(false);
     Swal.fire({
@@ -299,9 +298,6 @@ let isSyncingDates = false;
 // Posisi siklus perwira & index divisi pada tanggal TMT mulai (titik awal rotasi bulan ini)
 const perwiraPhase = ref(0);
 const divisiStart = ref(0);
-// Rotasi antrean (SP sebelumnya di luar pola resmi / susunan perwira berubah): hasil terakhir & geser manual
-const queuePlan = ref(null);
-const queueShift = ref(0);
 // Rotasi hanya untuk perwira aktif; index rotasi = posisi di daftar aktif.
 const aktifList = () => activeIndexes(form.perwiras).map(i => form.perwiras[i]);
 
@@ -309,27 +305,18 @@ const aktifList = () => activeIndexes(form.perwiras).map(i => form.perwiras[i]);
 const perwiraStart = computed({
     get: () => {
         const aktif = activeIndexes(form.perwiras);
-        const q = queuePlan.value;
-        if (q) return aktif[q.queue[(q.offset + queueShift.value) % q.queue.length]];
         return aktif[perwiraAtPhase(aktif.length, perwiraPhase.value)];
     },
     set: (fullIdx) => {
         const aktif = activeIndexes(form.perwiras);
         const idx = aktif.indexOf(fullIdx);
         if (idx < 0) return;
-        const q = queuePlan.value;
-        if (q) {
-            const n = q.queue.length;
-            queueShift.value = (((q.queue.indexOf(idx) - q.offset) % n) + n) % n;
-            return;
-        }
         perwiraPhase.value = phaseForPerwira(aktif.length, perwiraPhase.value, idx);
     },
 });
 
 // Lanjutkan rotasi dari SP sebelumnya sesuai tanggal TMT mulai yang dipilih
 const syncStartFromAnchor = () => {
-    queueShift.value = 0;
     perwiraPhase.value = resolvePerwiraPhase(rotationAnchor, aktifList(), form.tmt_mulai);
     divisiStart.value = resolveDivisiStart(rotationAnchor, form.anggotas.length, form.tmt_mulai)
         ?? defaultDivisiStart(form.anggotas.length, form.tmt_mulai);
@@ -371,13 +358,9 @@ const generateJadwalJaga = (showNotification = true) => {
     const mName = (monthNames[m] || '').toUpperCase();
 
     // 1. Tanggal Perwira Jaga: siklus putaran penuh + putaran off bergiliran, mulai dari perwiraPhase.
-    //    Bila SP sebelumnya di luar pola resmi atau susunan perwira berubah: lanjutkan antrean jaga terakhir.
-    const startDate = `${y}-${String(m).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`;
     //    Perwira nonaktif tidak ikut rotasi (tanggalnya '-').
     const aktif = activeIndexes(form.perwiras);
-    const aktifRows = aktif.map(i => form.perwiras[i]);
-    queuePlan.value = planFromPrevious(rotationAnchor, aktifRows, startDate, startDay, endDay, queueShift.value);
-    const hasil = queuePlan.value || buildPerwiraTable(aktif.length, perwiraPhase.value, startDay, endDay);
+    const hasil = buildPerwiraTable(aktif.length, perwiraPhase.value, startDay, endDay);
     const columns = hasil.columns;
     const rows = expandRows(form.perwiras.length, aktif, hasil.rows);
     form.perwiras.forEach((p, r) => {

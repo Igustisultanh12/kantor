@@ -5,7 +5,7 @@ import { ref, computed } from 'vue';
 import Swal from 'sweetalert2';
 import {
     buildPerwiraTable, buildDivisiTexts, resolvePerwiraPhase, resolveDivisiStart, phaseFromTable, findDivisiOnDay,
-    recomputePerwiraFromDay, planFromPrevious, activeIndexes, expandRows,
+    recomputePerwiraFromDay, activeIndexes, expandRows, phaseForPerwira,
 } from '@/Utils/spJagaRotation';
 
 const props = defineProps({
@@ -254,6 +254,11 @@ const movePerwira = (idx, dir) => {
         hitungUlangRevisi(true);
         return;
     }
+    // Ada perwira nonaktif: susun ulang agar tanggal tidak jatuh ke baris nonaktif.
+    if (list.some(p => p.aktif === false)) {
+        generateJadwalJaga(false);
+        return;
+    }
     list.forEach((p, r) => TGL_KEYS.forEach((k, c) => { p[k] = slotDates[r][c]; }));
 };
 
@@ -333,6 +338,11 @@ const hasCol7 = computed(() => {
 
 let isSyncingDates = false;
 
+// "Jaga hari pertama": '' = otomatis (bersambung dari SP sebelumnya), atau index baris perwira.
+const perwiraMulai = ref('');
+// Revisi sebelum periode berjalan dihitung penuh, jadi pilihan hari pertama juga berlaku.
+const periodeBelumMulai = computed(() => (form.tmt_mulai || '') > new Date().toLocaleDateString('sv-SE'));
+
 // Fungsi Otomatis Hitung Ulang Tanggal Jaga Perwira & Anggota (rotasi berurutan, bersambung antar-bulan)
 const generateJadwalJaga = (showNotification = true) => {
     let y = parseInt(form.tahun, 10);
@@ -375,16 +385,17 @@ const generateJadwalJaga = (showNotification = true) => {
     // Rotasi hanya untuk perwira aktif; perwira nonaktif tanggalnya '-'.
     const aktif = activeIndexes(form.perwiras);
     const aktifRows = aktif.map(i => form.perwiras[i]);
-    const perwiraPhase = props.rotationAnchor
+    let perwiraPhase = props.rotationAnchor
         ? resolvePerwiraPhase(props.rotationAnchor, aktifRows, startDate)
         : (phaseFromTable(aktifRows, y, m, startDate) ?? resolvePerwiraPhase(null, aktifRows, startDate));
+    // Pilihan manual "Jaga hari pertama" (kosong = otomatis bersambung dari SP sebelumnya)
+    const mulaiIdx = perwiraMulai.value === '' ? -1 : aktif.indexOf(Number(perwiraMulai.value));
+    if (mulaiIdx >= 0) perwiraPhase = phaseForPerwira(aktif.length, perwiraPhase, mulaiIdx);
     let divisiStart = resolveDivisiStart(props.rotationAnchor, form.anggotas.length, startDate);
     if (divisiStart === null) divisiStart = Math.max(0, findDivisiOnDay(form.anggotas, startDay));
 
     // 1. Tanggal Perwira Jaga: siklus putaran penuh + putaran off bergiliran, bersambung dari bulan sebelumnya
-    // Bila SP sebelumnya di luar pola resmi atau susunan perwira berubah: lanjutkan antrean jaga terakhir.
-    const hasil = planFromPrevious(props.rotationAnchor, aktifRows, startDate, startDay, endDay)
-        || buildPerwiraTable(aktif.length, perwiraPhase, startDay, endDay);
+    const hasil = buildPerwiraTable(aktif.length, perwiraPhase, startDay, endDay);
     const columns = hasil.columns;
     const rows = expandRows(form.perwiras.length, aktif, hasil.rows);
     form.perwiras.forEach((p, r) => {
@@ -656,6 +667,17 @@ const submit = () => {
                             <p class="text-xs text-slate-500">Perbarui perwira jaga dan jadwal tanggal dinas. Anda juga dapat memilih Perwira Tertua (Pater) langsung dari tabel.</p>
                         </div>
                         <div class="flex items-center gap-2">
+                            <label v-if="!revisi || periodeBelumMulai" class="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                                Jaga hari pertama:
+                                <select
+                                    v-model="perwiraMulai"
+                                    @change="generateJadwalJaga(false)"
+                                    class="p-1.5 text-xs border border-slate-300 rounded-lg bg-slate-50 font-bold text-blue-700"
+                                >
+                                    <option value="">Otomatis (bersambung)</option>
+                                    <option v-for="(p, idx) in form.perwiras" :key="'pm-' + idx" :value="String(idx)" :disabled="p.aktif === false">{{ idx + 1 }}. {{ p.nama || '(tanpa nama)' }}</option>
+                                </select>
+                            </label>
                             <button 
                                 type="button" 
                                 @click="showCol7 = !showCol7" 
