@@ -9,6 +9,7 @@ const {
     useMultiFileAuthState,
     DisconnectReason,
     fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion,
     makeCacheableSignalKeyStore,
     downloadMediaMessage,
     downloadContentFromMessage,
@@ -293,6 +294,25 @@ function saveSessionStore(sessionId) {
 }
 
 /**
+ * Versi WA Web untuk handshake. Versi bawaan/GitHub Baileys sering tertinggal
+ * sehingga WhatsApp menolak koneksi dengan kode 405 (QR tidak pernah terbit).
+ * Ambil versi terkini langsung dari web.whatsapp.com, cache 30 menit.
+ */
+let waVersionCache = { version: null, at: 0 };
+async function getWaVersion(force = false) {
+    if (!force && waVersionCache.version && Date.now() - waVersionCache.at < 30 * 60 * 1000) {
+        return waVersionCache.version;
+    }
+    let result = typeof fetchLatestWaWebVersion === 'function' ? await fetchLatestWaWebVersion({ timeout: 10000 }) : null;
+    if (!result?.isLatest) {
+        result = await fetchLatestBaileysVersion();
+    }
+    waVersionCache = { version: result.version, at: Date.now() };
+    console.log(`Versi WA Web: ${result.version.join('.')} (terbaru: ${result.isLatest})`);
+    return result.version;
+}
+
+/**
  * Inisialisasi atau hubungkan sesi WhatsApp
  */
 async function createSession(sessionId, label = '', customFolder = null) {
@@ -314,7 +334,7 @@ async function createSession(sessionId, label = '', customFolder = null) {
     }
 
     const { state, saveCreds } = await useMultiFileAuthState(sessionFolder);
-    const { version } = await fetchLatestBaileysVersion();
+    const version = await getWaVersion();
 
     const sessionData = {
         sessionId,
@@ -397,9 +417,12 @@ async function createSession(sessionId, label = '', customFolder = null) {
                 }
             } else if (shouldReconnect) {
                 sessionData.status = 'CONNECTING';
+                // 405 = versi WA Web ditolak: ambil ulang versi & beri jeda lebih lama
+                const versionRejected = statusCode === 405;
+                if (versionRejected) waVersionCache.at = 0;
                 setTimeout(() => {
                     createSession(sessionId, sessionData.label, customFolder).catch(console.error);
-                }, 3000);
+                }, versionRejected ? 15000 : 3000);
             } else {
                 sessionData.status = 'DISCONNECTED';
             }
