@@ -32,8 +32,16 @@ fi
 NEW_DIR="$APP_DIR/wa-gateway"
 [ -f "$NEW_DIR/server.js" ] || die "$NEW_DIR/server.js tidak ada. Deploy/git pull kode terbaru dulu."
 [ "$(realpath "$NEW_DIR")" != "$(realpath "$OLD_DIR" 2>/dev/null || echo x)" ] || die "Folder baru sama dengan folder lama, dibatalkan."
+# Shell non-interaktif tidak memuat .bashrc: tambahkan lokasi node/pm2 yang umum (nvm, aaPanel, npm global)
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 || true
+for d in /www/server/nodejs/*/bin "$HOME"/.nvm/versions/node/*/bin "$HOME/.npm-global/bin" /usr/local/bin /usr/bin; do
+  [ -d "$d" ] && PATH="$PATH:$d"
+done
+export PATH
 command -v node >/dev/null || die "node tidak ada di PATH"
-command -v pm2  >/dev/null || die "pm2 tidak ada di PATH"
+command -v pm2  >/dev/null || die "pm2 tidak ada di PATH. Di terminal jalankan 'type pm2', lalu: PATH=<folder pm2>:\$PATH bash ganti-gateway.sh"
+echo "   node: $(command -v node)  pm2: $(command -v pm2)"
 say "App kantor : $APP_DIR"
 say "Gateway baru: $NEW_DIR"
 
