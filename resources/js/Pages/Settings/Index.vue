@@ -224,24 +224,36 @@ const submit = () => {
 };
 
 // --- LOGIKA WHATSAPP GATEWAY ---
-const waData = ref({ status: 'LOADING', qr: null, pairingCode: null });
+const waData = ref({ status: 'LOADING', qr: null, pairingCode: null, phone: null, gateway: true, connecting: false, error: null });
 let waInterval = null;
 
 const checkStatus = async () => {
     try {
         const res = await axios.get(route('settings.wa-status'));
+        const s = res.data.status;
         waData.value = {
-            status: res.data.status === 'ONLINE' ? 'CONNECTED' : (res.data.status === 'WAITING_SCAN' ? 'WAITING' : 'OFFLINE'),
+            ...waData.value,
+            status: s === 'ONLINE' ? 'CONNECTED' : (s === 'WAITING_SCAN' ? 'WAITING' : 'OFFLINE'),
             qr: res.data.qr,
-            pairingCode: res.data.pairing_code
+            pairingCode: res.data.pairing_code,
+            phone: res.data.phone,
+            gateway: res.data.gateway !== false,
+            // sesi sedang menyiapkan QR
+            connecting: res.data.session_status === 'CONNECTING',
         };
     } catch (error) {
-        waData.value = { status: 'OFFLINE', qr: null, pairingCode: null };
+        waData.value = { ...waData.value, status: 'OFFLINE', qr: null, gateway: false, connecting: false };
     }
 };
 
+// Minta gateway membuat/menghubungkan ulang sesi 'dinas', lalu QR tampil di sini
 const generateNewCode = async () => {
-    waData.value.status = 'LOADING';
+    waData.value = { ...waData.value, connecting: true, error: null };
+    try {
+        await axios.post(route('settings.wa-connect'));
+    } catch (error) {
+        waData.value.error = 'WA Gateway tidak merespon. Pastikan layanan sinden-wa-gateway aktif di server.';
+    }
     await checkStatus();
 };
 
@@ -276,26 +288,37 @@ onUnmounted(() => { if (waInterval) clearInterval(waInterval); });
                 <div class="flex flex-col sm:flex-row justify-between items-center gap-6">
                     <div class="flex items-center gap-4">
                         <div :class="waData.status === 'CONNECTED' ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'"class="w-14 h-14 rounded-2xl flex items-center justify-center transition-colors duration-500 shadow-xs">
-                            <span v-if="waData.status === 'CONNECTED'" class="text-2xl animate-pulse"></span>
-                            <span v-else class="text-2xl"></span>
+                            <!-- ikon balon chat -->
+                            <svg class="w-7 h-7" :class="waData.status === 'CONNECTED' ? 'animate-pulse' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>
+                            </svg>
                         </div>
                         <div>
                             <h3 class="font-extrabold text-slate-900 uppercase text-base tracking-tight">STATUS WA GATEWAY</h3>
                             <div class="flex items-center gap-2 mt-1">
                                 <div :class="waData.status === 'CONNECTED' ? 'bg-emerald-500 animate-ping' : 'bg-rose-500'" class="w-2 h-2 rounded-full"></div>
                                 <span class="text-[11px] font-extrabold uppercase" :class="waData.status === 'CONNECTED' ? 'text-emerald-600' : 'text-rose-600'">
-                                    {{ waData.status === 'CONNECTED' ? 'TERHUBUNG / LIVE' : 'TERPUTUS / OFFLINE' }}
+                                    {{ waData.status === 'CONNECTED' ? 'TERHUBUNG / LIVE'
+                                        : waData.status === 'WAITING' ? 'MENUNGGU SCAN QR'
+                                        : waData.connecting ? 'MENYIAPKAN QR...'
+                                        : !waData.gateway ? 'GATEWAY TIDAK MERESPON'
+                                        : 'TERPUTUS / OFFLINE' }}
                                 </span>
                             </div>
-                            <button @click="generateNewCode" v-if="waData.status !== 'CONNECTED'" class="mt-2 text-[10px] font-extrabold text-blue-600 uppercase border-b border-dashed border-blue-300 hover:text-blue-800 transition"> Refresh Status Koneksi
+                            <p v-if="waData.status === 'CONNECTED' && waData.phone" class="mt-1 text-[10px] font-bold text-slate-500">Nomor: {{ waData.phone }}</p>
+                            <button @click="generateNewCode" v-if="waData.status !== 'CONNECTED'" :disabled="waData.connecting" class="mt-2 text-[10px] font-extrabold text-blue-600 uppercase border-b border-dashed border-blue-300 hover:text-blue-800 transition disabled:opacity-50 disabled:cursor-wait">
+                                {{ waData.status === 'WAITING' ? 'Muat Ulang QR' : 'Hubungkan / Tampilkan QR' }}
                             </button>
+                            <p v-if="waData.error" class="mt-1 text-[10px] font-bold text-rose-600">{{ waData.error }}</p>
                         </div>
                     </div>
 
                     <div v-if="waData.status !== 'CONNECTED' && waData.qr" class="bg-white p-4 rounded-3xl shadow-xl border-4 border-slate-900">
                         <p class="text-[9px] text-slate-900 font-extrabold uppercase mb-2 text-center tracking-wider">SCAN QR AKTIVASI</p>
-                        <qrcode-vue :value="waData.qr" :size="150" level="H" class="mx-auto" />
-                        <p class="mt-2 text-[8px] text-slate-400 font-bold text-center uppercase">Gunakan WhatsApp Web di HP</p>
+                        <!-- gateway mengirim QR sebagai gambar data:URL -->
+                        <img v-if="waData.qr.startsWith('data:')" :src="waData.qr" alt="QR aktivasi WhatsApp" class="w-[180px] h-[180px] mx-auto" />
+                        <qrcode-vue v-else :value="waData.qr" :size="150" level="H" class="mx-auto" />
+                        <p class="mt-2 text-[8px] text-slate-400 font-bold text-center uppercase">WhatsApp HP dinas › Perangkat tertaut › Tautkan perangkat</p>
                     </div>
 
                     <div v-else-if="waData.status !== 'CONNECTED' && waData.pairingCode" class="bg-slate-900 p-6 rounded-3xl shadow-xl">

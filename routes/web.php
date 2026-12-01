@@ -517,16 +517,37 @@ Route::middleware('auth')->group(function () {
         // Jalur MFA WhatsApp Gateway Engine Lokal (Port 3000)
         Route::get('/admin/setting/wa-status', function () {
             try {
-                $response = Http::timeout(3)->get('http://localhost:3000/status');
-                return $response->json();
-            } catch (\Exception $e) {
+                $data = Http::timeout(5)->get('http://127.0.0.1:3000/status')->throw()->json();
+                $dinas = collect($data['sessions'] ?? [])->firstWhere('sessionId', 'dinas');
                 return response()->json([
-                    'status' => 'OFFLINE',
-                    'pairing_code' => null,
-                    'error' => 'WA Gateway tidak merespon'
-                ], 500);
+                    'gateway' => true,
+                    'status' => $data['status'] ?? 'OFFLINE',
+                    'qr' => $data['qr'] ?? null,
+                    'session_status' => $dinas['status'] ?? null,
+                    'phone' => $dinas['phone'] ?? null,
+                ]);
+            } catch (\Exception $e) {
+                return response()->json(['gateway' => false, 'status' => 'OFFLINE', 'qr' => null, 'error' => 'WA Gateway tidak merespon']);
             }
         })->name('settings.wa-status');
+
+        // Mulai/hubungkan ulang sesi WA dinas agar QR muncul di halaman Pengaturan
+        Route::post('/admin/setting/wa-connect', function () {
+            try {
+                $data = Http::timeout(5)->get('http://127.0.0.1:3000/status')->throw()->json();
+                $dinas = collect($data['sessions'] ?? [])->firstWhere('sessionId', 'dinas');
+                // Jangan buat socket ganda bila sesi masih hidup/menunggu scan
+                if (! $dinas || ($dinas['status'] ?? '') === 'DISCONNECTED') {
+                    Http::timeout(30)->post('http://127.0.0.1:3000/sessions', [
+                        'sessionId' => 'dinas',
+                        'label' => 'WA Dinas Denintel',
+                    ])->throw();
+                }
+                return response()->json(['ok' => true]);
+            } catch (\Exception $e) {
+                return response()->json(['ok' => false, 'error' => 'WA Gateway tidak merespon'], 502);
+            }
+        })->middleware('throttle:10,1')->name('settings.wa-connect');
 
         // Fitur khusus Admin: Atur/Loncati nomor urut SKHPP & Ajukan TTE Ulang
         Route::post('/skhpp/{id}/update-number', [SkhppController::class, 'updateNumber'])->name('skhpp.update-number');
