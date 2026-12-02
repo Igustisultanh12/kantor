@@ -122,7 +122,7 @@
                     <img src="{{ $foto1_base64 }}" style="width: 4cm; height: 6cm; object-fit: cover; border: none; display: inline-block; vertical-align: top;" />
                 @endif
                 @if($skhpp->is_pernikahan && $foto2_base64)
-                    <img src="{{ $foto2_base64 }}" style="width: 4cm; height: 6cm; object-fit: cover; border: none; display: inline-block; vertical-align: top;" />
+                    <img src="{{ $foto2_base64 }}" style="width: 4cm; height: 6cm; object-fit: cover; border: none; display: inline-block; vertical-align: top; margin-left: 6pt;" />
                 @endif
             </td>
             <td style="width: 251pt; vertical-align: bottom;"><div style="width: 251pt;">
