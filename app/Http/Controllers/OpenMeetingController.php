@@ -34,6 +34,12 @@ class OpenMeetingController extends Controller
         $nrp = Setting::where('key', 'danden_nrp')->value('value')
             ?: (($komandan?->nrp && $komandan->nrp !== '00000000000000') ? $komandan->nrp : '16085/P');
 
+        // Identitas Komandan yang diatur Admin di Pengaturan (gembok + OTP) menjadi sumber utama.
+        if (\App\Support\Komandan::diatur()) {
+            $k = \App\Support\Komandan::pada();
+            [$name, $rank, $nrp] = [$k['nama'], $k['pangkat'], $k['nrp']];
+        }
+
         $pangkatNrp = trim("{$rank} NRP {$nrp}");
 
         return [

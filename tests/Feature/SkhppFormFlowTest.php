@@ -109,6 +109,7 @@ class SkhppFormFlowTest extends TestCase
         $html = view('pdf.skhpp', [
             'skhpp' => $skhpp, 'foto1_base64' => null, 'foto2_base64' => null, 'qr_base64' => null,
             'tanggal_lahir_indo' => '12 Mei 1973', 'tanggal_skhpp_indo' => '25 November 2026', 'bulan_tahun_indo' => 'November 2026',
+            'komandan' => ['nama' => 'Hari Bagio Wijayanto, M.Tr.Opsla.', 'pangkat_nrp' => 'Kolonel Laut (E) NRP 16085/P'],
         ])->render();
         $this->assertStringContainsString('<th>USAHA</th>', $html);
         $this->assertStringContainsString('<th>LOKASI USAHA</th>', $html);
@@ -118,6 +119,7 @@ class SkhppFormFlowTest extends TestCase
         file_put_contents($tmp, (new \App\Services\SkhppDocx())->build($skhpp, [
             'foto1' => null, 'foto2' => null, 'qr' => null,
             'tanggal_lahir_indo' => '12 Mei 1973', 'tanggal_skhpp_indo' => '25 November 2026', 'bulan_tahun_indo' => 'November 2026',
+            'komandan' => ['nama' => 'Hari Bagio Wijayanto, M.Tr.Opsla.', 'pangkat_nrp' => 'Kolonel Laut (E) NRP 16085/P'],
         ]));
         $zip = new \ZipArchive();
         $zip->open($tmp);

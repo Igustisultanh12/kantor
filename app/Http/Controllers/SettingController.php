@@ -33,7 +33,12 @@ class SettingController extends Controller
         $settings['app_update'] = \App\Support\AppRelease::adminSummary();
         $settings['app_update_limit'] = \App\Http\Controllers\AppUpdateController::uploadLimitBytes();
         return Inertia::render('Settings/Index', [
-            'settings' => $settings
+            'settings' => $settings,
+            'komandan' => [
+                'sekarang' => \App\Support\Komandan::pada(),
+                'riwayat' => array_reverse(\App\Support\Komandan::riwayat()),
+                'terbuka' => \App\Support\KomandanOtp::terbuka(auth()->user()),
+            ],
         ]);
     }
 
@@ -194,6 +199,62 @@ class SettingController extends Controller
         return back()->with('success', 'Pengaturan, Logo, Background Login, Tanda Tangan, dan Favicon berhasil diperbarui!');
     }
     
+    /*
+       Identitas Komandan (nama, pangkat, NRP) dikunci gembok:
+       1) kata sandi Admin -> OTP WhatsApp, 2) kode OTP -> gembok terbuka 10 menit, 3) simpan sekali lalu terkunci lagi.
+    */
+    public function komandanKirimOtp(Request $request)
+    {
+        $request->validate(['password' => 'required|current_password'], ['password.current_password' => 'Kata sandi tidak sesuai.']);
+
+        $hasil = \App\Support\KomandanOtp::kirim($request->user());
+        return response()->json($hasil, $hasil['ok'] ? 200 : 422);
+    }
+
+    public function komandanVerifikasiOtp(Request $request)
+    {
+        $request->validate(['kode' => 'required|digits:6']);
+
+        $hasil = \App\Support\KomandanOtp::verifikasi($request->user(), $request->kode);
+        return response()->json($hasil, $hasil['ok'] ? 200 : 422);
+    }
+
+    public function komandanKunci()
+    {
+        \App\Support\KomandanOtp::kunci();
+        return back();
+    }
+
+    public function komandanUpdate(Request $request)
+    {
+        $user = $request->user();
+        if (!\App\Support\KomandanOtp::terbuka($user)) {
+            return back()->with('error', 'Gembok masih terkunci. Verifikasi kata sandi dan OTP WhatsApp terlebih dahulu.');
+        }
+
+        $data = $request->validate([
+            'nama' => 'required|string|max:150',
+            'pangkat' => 'required|string|max:100',
+            'nrp' => 'required|string|max:50',
+            'mulai' => 'required|date',
+        ]);
+
+        $lama = \App\Support\Komandan::pada($data['mulai']);
+        \App\Support\Komandan::simpan($data['nama'], $data['pangkat'], $data['nrp'], \Illuminate\Support\Carbon::parse($data['mulai'])->toDateString(), $user->name);
+        \App\Support\KomandanOtp::kunci();
+
+        \App\Models\AuditLog::create([
+            'user_id' => $user->id,
+            'admin_name' => $user->name,
+            'action' => 'UBAH_KOMANDAN',
+            'target_personnel' => $data['nama'],
+            'description' => "Mengubah identitas Komandan berlaku mulai {$data['mulai']}: {$lama['nama']} ({$lama['pangkat_nrp']}) menjadi {$data['nama']} ({$data['pangkat']} NRP {$data['nrp']})",
+            'ip_address' => $request->ip(),
+        ]);
+
+        return back()->with('success', 'Identitas Komandan diperbarui. Gembok kembali terkunci.');
+    }
+
     // app/Http/Controllers/Admin/SettingController.php
     public function getWaStatus()
     {

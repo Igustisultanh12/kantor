@@ -367,8 +367,8 @@ const formatDateIndo = (dateStr) => {
                                     </div>
                                 </div>
 
-                                <div class="font-normal text-center whitespace-nowrap">Hari Bagio Wijayanto, M.Tr.Opsla.</div>
-                                <div class="font-normal text-center whitespace-nowrap">Kolonel Laut (E) NRP 16085/P</div>
+                                <div class="font-normal text-center whitespace-nowrap">{{ skhpp.komandan_ttd?.nama }}</div>
+                                <div class="font-normal text-center whitespace-nowrap">{{ skhpp.komandan_ttd?.pangkat_nrp }}</div>
                             </div>
                         </div>
 
@@ -456,8 +456,8 @@ const formatDateIndo = (dateStr) => {
                                         </div>
                                     </div>
 
-                                    <div class="font-normal text-center whitespace-nowrap">Hari Bagio Wijayanto, M.Tr.Opsla.</div>
-                                    <div class="font-normal text-center whitespace-nowrap">Kolonel Laut (E) NRP 16085/P</div>
+                                    <div class="font-normal text-center whitespace-nowrap">{{ skhpp.komandan_ttd?.nama }}</div>
+                                    <div class="font-normal text-center whitespace-nowrap">{{ skhpp.komandan_ttd?.pangkat_nrp }}</div>
                                 </div>
                             </div>
                         </div>

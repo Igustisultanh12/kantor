@@ -1098,8 +1098,9 @@ class SkhppController extends Controller
         }
 
         if ($isKomandanLangsung) {
-            $skhpp->signer_name = 'HARI BAGIO WIJAYANTO, M.TR.OPSLA.';
-            $skhpp->signer_title = 'Komandan Detasemen Intelijen Kodaeral V - Kolonel Laut (E) NRP 16085/P';
+            $k = \App\Support\Komandan::pada($skhpp->tanggal_skhpp ?? $skhpp->approved_at);
+            $skhpp->signer_name = mb_strtoupper($k['nama']);
+            $skhpp->signer_title = 'Komandan Detasemen Intelijen Kodaeral V - ' . $k['pangkat_nrp'];
         } else {
             $aName = $approverUser?->name ?? 'Administrator SINDEN';
             $aRank = $approverUser?->pangkat ?? 'Letnan Dua Laut (KC)';

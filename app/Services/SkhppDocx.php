@@ -99,8 +99,8 @@ class SkhppDocx
             . $tanggal
             . $this->p($this->r('Komandan Detasemen Intelijen Kodaeral V,'), ['jc' => 'center', 'before' => 100])
             . $this->ttd($d)
-            . $this->p($this->r('Hari Bagio Wijayanto, M.Tr.Opsla.'), ['jc' => 'center'])
-            . $this->p($this->r('Kolonel Laut (E) NRP 16085/P'), ['jc' => 'center']);
+            . $this->p($this->r($this->komandan($d)['nama']), ['jc' => 'center'])
+            . $this->p($this->r($this->komandan($d)['pangkat_nrp']), ['jc' => 'center']);
 
         // Rata bawah: baris pangkat/NRP Komandan sejajar dengan tepi bawah pas foto (seperti PDF).
         $x .= $this->tbl([4992, 5020], '<w:tr>' . $this->tc(4992, $kiri, null, null, 'bottom') . $this->tc(5020, $kanan, null, null, 'bottom') . '</w:tr>');
@@ -111,6 +111,11 @@ class SkhppDocx
         $x .= $this->p('');
 
         return $x;
+    }
+
+    private function komandan(array $d): array
+    {
+        return $d['komandan'] ?? \App\Support\Komandan::pada();
     }
 
     private function halamanLampiran(Skhpp $s, array $d): string
@@ -147,8 +152,8 @@ class SkhppDocx
 
         $kanan = $this->p($this->r('Komandan Detasemen Intelijen Kodaeral V,'), ['jc' => 'center'])
             . $this->ttd($d)
-            . $this->p($this->r('Hari Bagio Wijayanto, M.Tr.Opsla.'), ['jc' => 'center'])
-            . $this->p($this->r('Kolonel Laut (E) NRP 16085/P'), ['jc' => 'center']);
+            . $this->p($this->r($this->komandan($d)['nama']), ['jc' => 'center'])
+            . $this->p($this->r($this->komandan($d)['pangkat_nrp']), ['jc' => 'center']);
         $x .= $this->tbl([4992, 5020], '<w:tr>' . $this->tc(4992, $this->p('')) . $this->tc(5020, $kanan) . '</w:tr>');
 
         return $x;

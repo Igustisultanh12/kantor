@@ -147,9 +147,9 @@
                     @endif
                 </div>
 
-                <div style="text-align: center; white-space: nowrap;">Hari Bagio Wijayanto, M.Tr.Opsla.</div>
+                <div style="text-align: center; white-space: nowrap;">{{ $komandan['nama'] }}</div>
                 {{-- Blok TTD rata bawah: baris pangkat/NRP sejajar dengan tepi bawah pas foto. --}}
-                <div style="text-align: center; white-space: nowrap;">Kolonel Laut (E) NRP 16085/P</div>
+                <div style="text-align: center; white-space: nowrap;">{{ $komandan['pangkat_nrp'] }}</div>
                 </div>
             </td>
         </tr>
@@ -243,8 +243,8 @@
                             <img src="{{ $qr_base64 }}" style="width: 60pt; height: 60pt; margin: 3pt auto 0 auto; display: block;" />
                         @endif
                     </div>
-                    <div style="white-space: nowrap;">Hari Bagio Wijayanto, M.Tr.Opsla.</div>
-                    <div style="white-space: nowrap;">Kolonel Laut (E) NRP 16085/P</div>
+                    <div style="white-space: nowrap;">{{ $komandan['nama'] }}</div>
+                    <div style="white-space: nowrap;">{{ $komandan['pangkat_nrp'] }}</div>
                     </div>
                 </td>
             </tr>

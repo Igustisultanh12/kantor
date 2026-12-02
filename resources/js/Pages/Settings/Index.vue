@@ -7,7 +7,8 @@ import axios from 'axios';
 import QrcodeVue from 'qrcode.vue';
 
 const props = defineProps({
-    settings: Object
+    settings: Object,
+    komandan: Object,
 });
 
 const form = useForm({
@@ -93,6 +94,60 @@ const uiPreviewGlass = computed(() => {
 // Pesan hasil simpan dari server (sukses / gagal).
 const page = usePage();
 const flash = computed(() => page.props.flash || {});
+
+// --- IDENTITAS KOMANDAN (bergembok: kata sandi + OTP WhatsApp) ---
+const kmdSekarang = computed(() => props.komandan?.sekarang || {});
+const kmdTerbuka = computed(() => Boolean(props.komandan?.terbuka));
+const hariIni = () => new Date().toLocaleDateString('en-CA');
+const kmdForm = useForm({
+    nama: kmdSekarang.value.nama || '',
+    pangkat: kmdSekarang.value.pangkat || '',
+    nrp: kmdSekarang.value.nrp || '',
+    mulai: hariIni(),
+});
+const gembok = ref({ buka: false, langkah: 1, password: '', kode: '', pesan: '', galat: false, proses: false });
+const bukaGembok = () => {
+    gembok.value = { buka: true, langkah: 1, password: '', kode: '', pesan: '', galat: false, proses: false };
+};
+const kirimOtpKomandan = async () => {
+    gembok.value.proses = true;
+    try {
+        const { data } = await axios.post(route('settings.komandan.otp'), { password: gembok.value.password });
+        gembok.value = { ...gembok.value, langkah: 2, password: '', pesan: data.pesan, galat: false };
+    } catch (e) {
+        const d = e.response?.data || {};
+        gembok.value.pesan = d.errors?.password?.[0] || d.pesan || d.message || 'Gagal mengirim kode OTP.';
+        gembok.value.galat = true;
+    } finally {
+        gembok.value.proses = false;
+    }
+};
+const verifikasiOtpKomandan = async () => {
+    gembok.value.proses = true;
+    try {
+        await axios.post(route('settings.komandan.verifikasi'), { kode: gembok.value.kode });
+        gembok.value.buka = false;
+        router.reload({ only: ['komandan'] });
+    } catch (e) {
+        const d = e.response?.data || {};
+        gembok.value.pesan = d.errors?.kode?.[0] || d.pesan || d.message || 'Kode OTP salah.';
+        gembok.value.galat = true;
+    } finally {
+        gembok.value.proses = false;
+    }
+};
+const simpanKomandan = () => {
+    kmdForm.put(route('settings.komandan.update'), { preserveScroll: true });
+};
+const kunciKomandan = () => {
+    kmdForm.nama = kmdSekarang.value.nama || '';
+    kmdForm.pangkat = kmdSekarang.value.pangkat || '';
+    kmdForm.nrp = kmdSekarang.value.nrp || '';
+    kmdForm.mulai = hariIni();
+    kmdForm.clearErrors();
+    router.post(route('settings.komandan.kunci'), {}, { preserveScroll: true });
+};
+const fmtTanggal = (t) => { try { return new Date(t + 'T00:00:00').toLocaleDateString('id-ID', { dateStyle: 'long' }); } catch (e) { return t; } };
 
 // --- PEMBARUAN APLIKASI ANDROID (unggah APK) ---
 const appUpdate = computed(() => props.settings.app_update || null);
@@ -1002,6 +1057,106 @@ onUnmounted(() => { if (waInterval) clearInterval(waInterval); });
                         </button>
                     </div>
                 </form>
+            </div>
+
+            <!-- Identitas Komandan: dipakai di seluruh naskah & halaman; dikunci gembok (kata sandi + OTP WhatsApp) -->
+            <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-5">
+                <div class="flex items-start justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center" :class="kmdTerbuka ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <rect x="5" y="11" width="14" height="10" rx="2" />
+                                <path v-if="kmdTerbuka" stroke-linecap="round" d="M8 11V7a4 4 0 0 1 7.5-2" />
+                                <path v-else stroke-linecap="round" d="M8 11V7a4 4 0 0 1 8 0v4" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="text-xs font-black text-slate-900 uppercase tracking-wider">IDENTITAS KOMANDAN</h3>
+                            <p class="text-[11px] text-slate-500 font-semibold">Nama, pangkat, dan NRP Komandan di seluruh naskah (SKHPP, daftar hadir rapat, laporan, verifikasi QR). Naskah bertanggal sebelum tanggal berlaku tetap memakai Komandan lama.</p>
+                        </div>
+                    </div>
+                    <button v-if="!kmdTerbuka" type="button" @click="bukaGembok"
+                        class="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-extrabold uppercase tracking-wider hover:bg-amber-100 transition"
+                        title="Buka gembok untuk mengubah data Komandan">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path stroke-linecap="round" d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+                        Ubah
+                    </button>
+                    <button v-else type="button" @click="kunciKomandan"
+                        class="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-extrabold uppercase tracking-wider hover:bg-slate-200 transition">
+                        Kunci Lagi
+                    </button>
+                </div>
+
+                <form @submit.prevent="simpanKomandan" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="space-y-1.5 md:col-span-2">
+                        <label for="kmd-nama" class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider ms-1">Nama Lengkap &amp; Gelar</label>
+                        <input id="kmd-nama" v-model="kmdForm.nama" :disabled="!kmdTerbuka" type="text" maxlength="150" required
+                            class="w-full rounded-2xl border-slate-200 bg-slate-50 focus:bg-white focus:ring-blue-500 focus:border-blue-600 text-xs font-bold px-4 py-3 transition disabled:text-slate-500 disabled:cursor-not-allowed">
+                        <p v-if="kmdForm.errors.nama" class="text-[11px] text-rose-600 font-semibold ms-1">{{ kmdForm.errors.nama }}</p>
+                    </div>
+                    <div class="space-y-1.5">
+                        <label for="kmd-pangkat" class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider ms-1">Pangkat / Korps</label>
+                        <input id="kmd-pangkat" v-model="kmdForm.pangkat" :disabled="!kmdTerbuka" type="text" maxlength="100" required placeholder="Contoh: Kolonel Laut (E)"
+                            class="w-full rounded-2xl border-slate-200 bg-slate-50 focus:bg-white focus:ring-blue-500 focus:border-blue-600 text-xs font-bold px-4 py-3 transition disabled:text-slate-500 disabled:cursor-not-allowed">
+                        <p v-if="kmdForm.errors.pangkat" class="text-[11px] text-rose-600 font-semibold ms-1">{{ kmdForm.errors.pangkat }}</p>
+                    </div>
+                    <div class="space-y-1.5">
+                        <label for="kmd-nrp" class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider ms-1">NRP</label>
+                        <input id="kmd-nrp" v-model="kmdForm.nrp" :disabled="!kmdTerbuka" type="text" maxlength="50" required placeholder="Contoh: 16085/P"
+                            class="w-full rounded-2xl border-slate-200 bg-slate-50 focus:bg-white focus:ring-blue-500 focus:border-blue-600 text-xs font-bold px-4 py-3 transition disabled:text-slate-500 disabled:cursor-not-allowed">
+                        <p v-if="kmdForm.errors.nrp" class="text-[11px] text-rose-600 font-semibold ms-1">{{ kmdForm.errors.nrp }}</p>
+                    </div>
+                    <template v-if="kmdTerbuka">
+                        <div class="space-y-1.5">
+                            <label for="kmd-mulai" class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider ms-1">Berlaku Mulai Tanggal</label>
+                            <input id="kmd-mulai" v-model="kmdForm.mulai" type="date" required
+                                class="w-full rounded-2xl border-slate-200 bg-white focus:ring-blue-500 focus:border-blue-600 text-xs font-bold px-4 py-3 transition">
+                            <p class="text-[10px] text-slate-400 ms-1">Naskah bertanggal sejak tanggal ini memakai Komandan ini.</p>
+                        </div>
+                        <div class="flex items-end">
+                            <button :disabled="kmdForm.processing" class="w-full bg-blue-600 text-white px-6 py-3 rounded-2xl font-extrabold uppercase text-xs tracking-wider hover:bg-blue-700 transition disabled:opacity-50">
+                                {{ kmdForm.processing ? 'Menyimpan...' : 'Simpan Identitas Komandan' }}
+                            </button>
+                        </div>
+                    </template>
+                </form>
+
+                <!-- Verifikasi pembuka gembok -->
+                <div v-if="gembok.buka && !kmdTerbuka" class="p-4 rounded-2xl border border-amber-200 bg-amber-50/60 space-y-3">
+                    <p class="text-[11px] font-extrabold text-amber-900 uppercase tracking-wider">
+                        {{ gembok.langkah === 1 ? 'Langkah 1 dari 2: Konfirmasi kata sandi Anda' : 'Langkah 2 dari 2: Masukkan kode OTP WhatsApp' }}
+                    </p>
+                    <form v-if="gembok.langkah === 1" @submit.prevent="kirimOtpKomandan" class="flex flex-col sm:flex-row gap-2">
+                        <label for="kmd-password" class="sr-only">Kata sandi</label>
+                        <input id="kmd-password" v-model="gembok.password" type="password" autocomplete="current-password" required placeholder="Kata sandi akun Admin"
+                            class="flex-1 rounded-2xl border-amber-200 bg-white focus:ring-amber-500 focus:border-amber-500 text-xs font-bold px-4 py-3">
+                        <button :disabled="gembok.proses || !gembok.password" class="px-5 py-3 rounded-2xl bg-amber-600 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-amber-700 disabled:opacity-50">
+                            {{ gembok.proses ? 'Mengirim...' : 'Kirim Kode OTP' }}
+                        </button>
+                    </form>
+                    <form v-else @submit.prevent="verifikasiOtpKomandan" class="flex flex-col sm:flex-row gap-2">
+                        <label for="kmd-kode" class="sr-only">Kode OTP</label>
+                        <input id="kmd-kode" v-model="gembok.kode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="6 digit kode"
+                            class="flex-1 rounded-2xl border-amber-200 bg-white focus:ring-amber-500 focus:border-amber-500 text-sm font-extrabold tracking-[0.4em] px-4 py-3">
+                        <button :disabled="gembok.proses || gembok.kode.length !== 6" class="px-5 py-3 rounded-2xl bg-amber-600 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-amber-700 disabled:opacity-50">
+                            {{ gembok.proses ? 'Memeriksa...' : 'Buka Gembok' }}
+                        </button>
+                        <button type="button" @click="gembok.langkah = 1; gembok.pesan = ''" class="px-4 py-3 rounded-2xl text-[11px] font-extrabold text-amber-800 uppercase hover:underline">Kirim ulang</button>
+                    </form>
+                    <p v-if="gembok.pesan" class="text-[11px] font-semibold" :class="gembok.galat ? 'text-rose-600' : 'text-emerald-700'" role="status">{{ gembok.pesan }}</p>
+                    <button type="button" @click="gembok.buka = false" class="text-[11px] font-bold text-slate-500 hover:underline">Batal</button>
+                </div>
+
+                <div v-if="komandan?.riwayat?.length" class="pt-3 border-t border-slate-100">
+                    <p class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-2">Riwayat Komandan</p>
+                    <ul class="space-y-1.5">
+                        <li v-for="r in komandan.riwayat" :key="r.mulai" class="text-[11px] text-slate-600 flex flex-wrap gap-x-2">
+                            <span class="font-extrabold text-slate-800">{{ r.nama }}</span>
+                            <span>{{ r.pangkat }} NRP {{ r.nrp }}</span>
+                            <span class="text-slate-400">berlaku {{ fmtTanggal(r.mulai) }}<template v-if="r.diubah_oleh"> &middot; diubah {{ r.diubah_oleh }}</template></span>
+                        </li>
+                    </ul>
+                </div>
             </div>
 
             <!-- Pembaruan Aplikasi Android (APK diunggah Admin, diunduh aplikasi di HP) -->

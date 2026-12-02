@@ -1140,8 +1140,8 @@ const getStatusClass = (status) => {
                     </div>
 
                     <div class="text-center font-normal text-[10pt] sm:text-[12pt]">
-                        <div>Hari Bagio Wijayanto, M.Tr.Opsla.</div>
-                        <div>Kolonel Laut (E) NRP 16085/P</div>
+                        <div>{{ selectedSkhpp.komandan_ttd?.nama }}</div>
+                        <div>{{ selectedSkhpp.komandan_ttd?.pangkat_nrp }}</div>
                     </div>
                 </div>
             </div>

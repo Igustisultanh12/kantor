@@ -181,6 +181,11 @@ class DocVerificationController extends Controller
             $cName = $komandan?->name ?? 'Hari Bagio Wijayanto, M.Tr.Opsla.';
             $cRank = $komandan?->pangkat ?? 'Kolonel Laut (E)';
             $cNrp = ($komandan?->nrp && $komandan->nrp !== '00000000000000') ? $komandan->nrp : '16085/P';
+            // Identitas Komandan dari Pengaturan (sesuai tanggal pengesahan) bila sudah diatur Admin.
+            if (\App\Support\Komandan::diatur()) {
+                $k = \App\Support\Komandan::pada($sigReq?->updated_at);
+                [$cName, $cRank, $cNrp] = [$k['nama'], $k['pangkat'], $k['nrp']];
+            }
 
             $signerName = strtoupper($cName);
             $signerTitle = "Komandan Detasemen Intelijen Kodaeral V - {$cRank} NRP {$cNrp}";

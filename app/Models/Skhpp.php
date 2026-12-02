@@ -71,11 +71,18 @@ class Skhpp extends Model
 
     // Path berkas bertanda tangan tidak dikirim ke browser; cukup penanda ada/tidaknya.
     protected $hidden = ['signed_file'];
-    protected $appends = ['has_signed_file'];
+    protected $appends = ['has_signed_file', 'komandan_ttd'];
 
     public function getHasSignedFileAttribute(): bool
     {
         return !empty($this->attributes['signed_file'] ?? null);
+    }
+
+    /** Komandan penanda tangan sesuai tanggal SKHPP (untuk pratinjau di halaman). */
+    public function getKomandanTtdAttribute(): array
+    {
+        $k = \App\Support\Komandan::pada($this->tanggal_skhpp ?? $this->approved_at);
+        return ['nama' => $k['nama'], 'pangkat_nrp' => $k['pangkat_nrp']];
     }
 
     /** Awalan poin 3; operator cukup mengisi kegiatannya (mis. "Seleksi Diktukpa LVI/56 TA. 2026"). */

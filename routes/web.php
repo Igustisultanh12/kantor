@@ -490,6 +490,10 @@ Route::middleware('auth')->group(function () {
         // Monitoring Sistem & Audit Logs Aktivitas Admin
         Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
+        Route::post('/settings/komandan/otp', [SettingController::class, 'komandanKirimOtp'])->middleware('throttle:6,1')->name('settings.komandan.otp');
+        Route::post('/settings/komandan/otp/verifikasi', [SettingController::class, 'komandanVerifikasiOtp'])->middleware('throttle:10,1')->name('settings.komandan.verifikasi');
+        Route::post('/settings/komandan/kunci', [SettingController::class, 'komandanKunci'])->name('settings.komandan.kunci');
+        Route::put('/settings/komandan', [SettingController::class, 'komandanUpdate'])->name('settings.komandan.update');
         Route::post('/settings/update-stamp', [SettingController::class, 'updateStamp'])->name('settings.update-stamp');
         Route::post('/settings/app-update', [\App\Http\Controllers\AppUpdateController::class, 'store'])->name('settings.app-update.store');
         Route::delete('/settings/app-update', [\App\Http\Controllers\AppUpdateController::class, 'destroy'])->name('settings.app-update.destroy');

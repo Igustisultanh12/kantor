@@ -23,6 +23,7 @@ class SkhppPdfViewTest extends TestCase
         return view('pdf.skhpp', [
             'skhpp' => $skhpp, 'foto1_base64' => null, 'foto2_base64' => null, 'qr_base64' => null,
             'tanggal_lahir_indo' => '1 Januari 1990', 'tanggal_skhpp_indo' => '16 November 2026', 'bulan_tahun_indo' => 'November 2026',
+            'komandan' => ['nama' => 'Hari Bagio Wijayanto, M.Tr.Opsla.', 'pangkat_nrp' => 'Kolonel Laut (E) NRP 16085/P'],
         ])->render();
     }
 
@@ -88,6 +89,7 @@ class SkhppPdfViewTest extends TestCase
         $bytes = (new \App\Services\SkhppDocx())->build($skhpp, [
             'foto1' => null, 'foto2' => null, 'qr' => null,
             'tanggal_lahir_indo' => '1 Januari 1990', 'tanggal_skhpp_indo' => '16 November 2026', 'bulan_tahun_indo' => 'November 2026',
+            'komandan' => ['nama' => 'Hari Bagio Wijayanto, M.Tr.Opsla.', 'pangkat_nrp' => 'Kolonel Laut (E) NRP 16085/P'],
         ]);
 
         $tmp = tempnam(sys_get_temp_dir(), 'docx');

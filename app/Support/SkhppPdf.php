@@ -20,10 +20,11 @@ class SkhppPdf
         $tanggal_lahir_indo = $b['tanggal_lahir_indo'];
         $tanggal_skhpp_indo = $b['tanggal_skhpp_indo'];
         $bulan_tahun_indo = $b['bulan_tahun_indo'];
+        $komandan = $b['komandan'];
 
         return \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.skhpp', compact(
             'skhpp', 'foto1_base64', 'foto2_base64', 'qr_base64',
-            'tanggal_lahir_indo', 'tanggal_skhpp_indo', 'bulan_tahun_indo'
+            'tanggal_lahir_indo', 'tanggal_skhpp_indo', 'bulan_tahun_indo', 'komandan'
         ))->setPaper([0, 0, 609.45, 935.43], 'portrait'); // F4 / Folio (21,5 x 33 cm)
     }
 
@@ -78,6 +79,8 @@ class SkhppPdf
             'tanggal_lahir_indo' => $tanggal_lahir_indo,
             'tanggal_skhpp_indo' => $tanggal_skhpp_indo,
             'bulan_tahun_indo' => $bulan_tahun_indo,
+            // Komandan yang menjabat pada tanggal SKHPP (naskah lama tetap memakai Komandan saat itu).
+            'komandan' => Komandan::pada($tglSkhpp->format('Y-m-d')),
         ];
     }
 }
