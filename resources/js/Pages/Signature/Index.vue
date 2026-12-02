@@ -1104,7 +1104,7 @@ const getStatusClass = (status) => {
             <!-- TTD Block Komandan & Pas Foto 4x6 (Foto Suami-Istri Nempel & Mepet TTD, Tanpa Border) -->
             <div class="mt-4 sm:mt-6 pt-2 flex flex-col sm:flex-row justify-end items-center sm:items-end gap-1.5 sm:gap-2">
                 <!-- Pas Foto Section 4x6 (Nempel Berhimpitan Tanpa Border) -->
-                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <div class="flex items-center gap-1 shrink-0">
                     <div v-if="selectedSkhpp.foto_1" class="w-[3.2cm] h-[4.8cm] sm:w-[4cm] sm:h-[6cm] bg-slate-100 flex items-center justify-center text-[9pt] sm:text-[10pt] text-slate-400 overflow-hidden">
                         <img :src="'/storage/' + selectedSkhpp.foto_1" class="w-full h-full object-cover" />
                     </div>

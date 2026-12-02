@@ -82,8 +82,8 @@ class SkhppDocx
         $foto = '';
         foreach ([$d['foto1'] ?? null, $d['foto2'] ?? null] as $img) {
             if ($img) {
-                // Jarak tipis (~2 mm) antara foto suami & istri.
-                $foto .= ($foto !== '' ? '<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">  </w:t></w:r>' : '') . $this->gambar($img, 1440000, 2160000, true); // 4 x 6 cm, dipotong seperti object-fit: cover
+                // Jarak tipis (~1 mm) antara foto suami & istri.
+                $foto .= ($foto !== '' ? '<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve"> </w:t></w:r>' : '') . $this->gambar($img, 1440000, 2160000, true); // 4 x 6 cm, dipotong seperti object-fit: cover
             }
         }
         $kiri = $this->p($foto, ['jc' => 'right']);
