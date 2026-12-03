@@ -2,7 +2,7 @@
 // Panel petugas: permintaan pas foto SKHPP yang diunggah pemohon lewat QR/link sekali pakai.
 // Pembaruan tanpa refresh: dengarkan sinyal realtime "skhpp" (resources/js/Utils/realtime.js),
 // dengan cadangan cek berkala selama jendela QR menunggu foto.
-import { computed, onBeforeUnmount, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import QrcodeVue from 'qrcode.vue';
@@ -80,6 +80,14 @@ const berhentiMenunggu = () => {
     clearInterval(timer);
     timer = null;
 };
+
+// Cadangan bila realtime mati: selama ada permintaan menunggu foto, daftar dicek berkala walau jendela QR tertutup.
+let timerDaftar = null;
+watch(() => props.items.some((i) => i.status === 'menunggu_foto'), (menunggu) => {
+    clearInterval(timerDaftar);
+    timerDaftar = menunggu ? setInterval(() => { if (!document.hidden && !qr.value) muatUlangDaftar(); }, CEK_BERKALA_MS) : null;
+}, { immediate: true });
+onBeforeUnmount(() => clearInterval(timerDaftar));
 
 const tampilkanQr = (item) => {
     qr.value = item;

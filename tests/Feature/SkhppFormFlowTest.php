@@ -81,6 +81,25 @@ class SkhppFormFlowTest extends TestCase
         $this->assertSame($skhpp->id, (int) $r->skhpp_id);
     }
 
+    public function test_store_uses_photo_from_locked_row_not_stale_read(): void
+    {
+        $r = $this->permintaanFoto(['foto_1' => 'skhpp_photos/lama.jpg']);
+        // Pemohon mengirim foto baru tepat setelah store() membaca permintaan (sebelum dikunci).
+        $sudah = false;
+        DB::listen(function ($q) use ($r, &$sudah) {
+            if (!$sudah && str_starts_with(strtolower(ltrim($q->sql)), 'select') && str_contains($q->sql, 'skhpp_photo_requests')) {
+                $sudah = true;
+                DB::table('skhpp_photo_requests')->where('id', $r->id)->update(['foto_1' => 'skhpp_photos/baru.jpg']);
+            }
+        });
+        $payload = $this->payload(['photo_request_id' => $r->id]);
+        unset($payload['foto_1']);
+
+        $this->actingAs($this->makeUser())->post('/skhpp', $payload)->assertSessionHasNoErrors();
+
+        $this->assertSame('skhpp_photos/baru.jpg', Skhpp::firstOrFail()->foto_1);
+    }
+
     public function test_request_cannot_become_two_skhpps(): void
     {
         $r = $this->permintaanFoto();

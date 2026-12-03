@@ -172,6 +172,59 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->postJson("/skhpp/permintaan-foto/{$selesai->id}/link-baru")->assertStatus(422);
     }
 
+    /**
+     * Simulasikan aksi petugas lain yang menyelinap tepat setelah baris permintaan dibaca
+     * (mis. "Lanjutkan ke SKHPP" selesai): status berubah sebelum aksi ini sempat mengunci baris.
+     */
+    private function selesaiSetelahDibaca(SkhppPhotoRequest $r): void
+    {
+        $sudah = false;
+        \Illuminate\Support\Facades\DB::listen(function ($q) use ($r, &$sudah) {
+            if (!$sudah && str_starts_with(strtolower(ltrim($q->sql)), 'select') && str_contains($q->sql, 'skhpp_photo_requests')) {
+                $sudah = true;
+                \Illuminate\Support\Facades\DB::table('skhpp_photo_requests')->where('id', $r->id)->update(['status' => 'selesai', 'skhpp_id' => 99]);
+            }
+        });
+    }
+
+    public function test_cancel_racing_with_finished_skhpp_keeps_photos(): void
+    {
+        $r = $this->buat();
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json']);
+        $foto = $r->fresh()->foto_1;
+
+        $this->selesaiSetelahDibaca($r);
+        $this->deleteJson("/skhpp/permintaan-foto/{$r->id}")->assertStatus(422);
+
+        Storage::disk('public')->assertExists($foto);
+        $this->assertSame('selesai', $r->fresh()->status);
+    }
+
+    public function test_photo_again_racing_with_finished_skhpp_keeps_photos(): void
+    {
+        $r = $this->buat();
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json']);
+        $foto = $r->fresh()->foto_1;
+
+        $this->selesaiSetelahDibaca($r);
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/foto-ulang")->assertStatus(422);
+
+        Storage::disk('public')->assertExists($foto);
+    }
+
+    public function test_staff_reupload_racing_with_finished_skhpp_keeps_photos(): void
+    {
+        $r = $this->buat();
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json']);
+        $foto = $r->fresh()->foto_1;
+
+        $this->selesaiSetelahDibaca($r);
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('b.jpg', 30, 40)], ['Accept' => 'application/json'])->assertStatus(422);
+
+        Storage::disk('public')->assertExists($foto);
+        $this->assertSame($foto, $r->fresh()->foto_1);
+    }
+
     public function test_index_lists_open_requests(): void
     {
         $buka = $this->buat(['nama' => 'Terbuka']);

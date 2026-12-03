@@ -189,19 +189,24 @@ class SkhppController extends Controller
         $mitraPks = $request->kategori_personel === 'perusahaan' && $request->boolean('is_mitra_pks');
 
         // Kunci permintaan foto: dua kiriman bersamaan tidak boleh menjadi dua SKHPP.
+        // Foto diambil dari baris yang dikunci (bukan bacaan awal), supaya foto yang baru saja diganti/dihapus tidak dipakai.
         if ($permintaan) {
-            $dikunci = \Illuminate\Support\Facades\DB::transaction(function () use ($permintaan) {
+            $dikunci = \Illuminate\Support\Facades\DB::transaction(function () use ($permintaan, $request) {
                 $baris = \App\Models\SkhppPhotoRequest::whereKey($permintaan->id)->lockForUpdate()->first();
                 if (!$baris || !in_array($baris->status, \App\Models\SkhppPhotoRequest::STATUS_TERBUKA, true)) {
-                    return false;
+                    throw \Illuminate\Validation\ValidationException::withMessages(['photo_request_id' => 'Permintaan foto ini sudah dipakai atau dibatalkan.']);
+                }
+                if (!$request->hasFile('foto_1') && !$baris->foto_1) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['foto_1' => 'Foto pemohon belum ada. Unggah foto di formulir ini.']);
+                }
+                if ($request->boolean('is_pernikahan') && !$request->hasFile('foto_2') && !$baris->foto_2) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['foto_2' => 'Foto calon istri belum ada. Unggah foto di formulir ini.']);
                 }
                 $baris->forceFill(['status' => 'selesai'])->save();
                 $baris->consumeLink();
-                return true;
+                return $baris;
             });
-            if (!$dikunci) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['photo_request_id' => 'Permintaan foto ini sudah dipakai atau dibatalkan.']);
-            }
+            $permintaan = $dikunci;
         }
 
         $foto1Path = $permintaan?->foto_1;
