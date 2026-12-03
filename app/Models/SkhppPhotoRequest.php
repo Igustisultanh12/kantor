@@ -63,9 +63,13 @@ class SkhppPhotoRequest extends Model
         return $this->linkTerbuka() && $this->token ? route('foto-skhpp.show', $this->token) : null;
     }
 
+    /**
+     * Tutup link. Hash token dipertahankan supaya link yang sudah terpakai masih dikenali
+     * (pemohon melihat "Foto sudah diterima", bukan 404); link tetap tertutup karena expires_at kosong.
+     */
     public function consumeLink(): void
     {
-        $this->forceFill(['token_hash' => null, 'token' => null, 'expires_at' => null])->save();
+        $this->forceFill(['token' => null, 'expires_at' => null])->save();
     }
 
     /** @return array{foto_1: string, foto_2: ?string} */
