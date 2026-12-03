@@ -21,6 +21,16 @@ class SkhppPhotoRequestController extends Controller
             'pengantar_tanggal' => 'required|date',
             'kegiatan' => 'required|string|max:255',
             'is_pernikahan' => 'required|boolean',
+            'format' => 'required|in:dinas,perusahaan',
+            // Jenis Surat harus milik kategori Agenda Surat format terpilih (SKHPP-D / SKHPP-P).
+            'letter_sub_category_id' => ['nullable', 'integer', function ($attr, $value, $fail) use ($request) {
+                $kode = $request->input('format') === 'perusahaan' ? 'SKHPP-P' : 'SKHPP-D';
+                $cocok = \App\Models\SubCategory::whereKey($value)
+                    ->whereHas('category', fn ($q) => $q->where('code', $kode))->exists();
+                if (!$cocok) {
+                    $fail('Jenis surat tidak sesuai dengan format SKHPP yang dipilih.');
+                }
+            }],
         ]);
 
         $r = SkhppPhotoRequest::create([...$data, 'status' => 'menunggu_foto', 'created_by' => $request->user()->id]);

@@ -63,6 +63,8 @@ class SkhppController extends Controller
             // Permintaan pas foto yang belum dilanjutkan menjadi SKHPP
             'permintaanFoto' => \App\Models\SkhppPhotoRequest::whereIn('status', \App\Models\SkhppPhotoRequest::STATUS_TERBUKA)
                 ->latest('id')->get()->map->toPetugasArray()->values(),
+            // Format & Jenis Surat untuk form QR permintaan foto (sama dengan form SKHPP)
+            'agendaSurat' => $this->agendaSurat(),
         ]);
     }
 

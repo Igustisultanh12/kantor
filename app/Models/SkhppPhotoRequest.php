@@ -17,6 +17,7 @@ class SkhppPhotoRequest extends Model
 
     protected $fillable = [
         'nama', 'pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan', 'is_pernikahan',
+        'format', 'letter_sub_category_id',
         'token_hash', 'token', 'expires_at', 'foto_1', 'foto_2', 'uploaded_at', 'uploaded_via',
         'status', 'skhpp_id', 'created_by',
     ];
@@ -92,6 +93,8 @@ class SkhppPhotoRequest extends Model
             'pengantar_tanggal' => $this->pengantar_tanggal?->format('Y-m-d'),
             'kegiatan' => $this->kegiatan,
             'is_pernikahan' => $this->is_pernikahan,
+            'format' => $this->format ?: 'dinas',
+            'letter_sub_category_id' => $this->letter_sub_category_id ? (int) $this->letter_sub_category_id : null,
             'status' => $this->status,
             'link' => $this->link(),
             'expires_at' => $this->expires_at?->toIso8601String(),

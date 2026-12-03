@@ -10,6 +10,8 @@ import { ask, notify } from '@/Utils/dialog';
 
 const props = defineProps({
     items: { type: Array, default: () => [] },
+    // { dinas: { kode, nama, jenis: [{id, name}] }, perusahaan: {...} } — sama dengan form SKHPP
+    agendaSurat: { type: Object, default: () => ({}) },
 });
 
 const CEK_BERKALA_MS = 10000;
@@ -22,8 +24,14 @@ const pesanGagal = (e, cadangan) => {
 const tanggalJam = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
 
 // ---------- Buat permintaan baru ----------
-const kosong = () => ({ nama: '', pengantar_dari: '', pengantar_nomor: '', pengantar_tanggal: '', kegiatan: '', is_pernikahan: false });
+const kosong = () => ({ nama: '', pengantar_dari: '', pengantar_nomor: '', pengantar_tanggal: '', kegiatan: '', is_pernikahan: false, format: 'dinas', letter_sub_category_id: '' });
 const formBaru = reactive(kosong());
+const agendaBaru = computed(() => props.agendaSurat[formBaru.format] || { kode: '', nama: '', jenis: [] });
+// Jenis surat milik format lain tidak berlaku lagi saat format diganti.
+const pilihFormatBaru = (nilai) => {
+    if (formBaru.format !== nilai) formBaru.letter_sub_category_id = '';
+    formBaru.format = nilai;
+};
 const errorsBaru = ref({});
 const bukaBaru = ref(false);
 const menyimpan = ref(false);
@@ -34,7 +42,7 @@ const simpanBaru = async () => {
     menyimpan.value = true;
     errorsBaru.value = {};
     try {
-        const { data } = await axios.post(route('skhpp.photo-requests.store'), formBaru);
+        const { data } = await axios.post(route('skhpp.photo-requests.store'), { ...formBaru, letter_sub_category_id: formBaru.letter_sub_category_id || null });
         bukaBaru.value = false;
         tampilkanQr(data);
         muatUlangDaftar();
@@ -207,6 +215,23 @@ const adaItem = computed(() => props.items.length > 0);
         <div v-if="bukaBaru" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50" role="dialog" aria-modal="true" aria-labelledby="judul-permintaan-baru" @keydown.esc="bukaBaru = false">
             <form @submit.prevent="simpanBaru" class="w-full max-w-lg bg-white rounded-3xl p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
                 <h3 id="judul-permintaan-baru" class="text-base font-black text-slate-900 uppercase tracking-tight">SKHPP Baru: foto dari pemohon</h3>
+                <div>
+                    <span :class="labelKecil">Format SKHPP</span>
+                    <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Format SKHPP">
+                        <button v-for="f in [{ v: 'dinas', t: 'SKHPP-D (Dinas)' }, { v: 'perusahaan', t: 'SKHPP-P (Mitra Kerja)' }]" :key="f.v" type="button"
+                            role="radio" :aria-checked="formBaru.format === f.v" @click="pilihFormatBaru(f.v)"
+                            class="px-3 py-2.5 rounded-xl border text-xs font-bold transition"
+                            :class="formBaru.format === f.v ? 'bg-emerald-50 border-emerald-500 text-emerald-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'">{{ f.t }}</button>
+                    </div>
+                </div>
+                <div>
+                    <label for="pf-jenis" :class="labelKecil">Jenis surat ({{ agendaBaru.nama || agendaBaru.kode }})</label>
+                    <select id="pf-jenis" v-model="formBaru.letter_sub_category_id" :class="masukan">
+                        <option value="">Belum dipilih (bisa dipilih nanti di form SKHPP)</option>
+                        <option v-for="j in agendaBaru.jenis" :key="j.id" :value="j.id">{{ j.name }}</option>
+                    </select>
+                    <p v-if="errorsBaru.letter_sub_category_id" class="mt-1 text-xs text-rose-600">{{ errorsBaru.letter_sub_category_id[0] }}</p>
+                </div>
                 <div>
                     <label for="pf-nama" :class="labelKecil">Nama pemohon</label>
                     <input id="pf-nama" v-model="formBaru.nama" type="text" required :class="masukan" />

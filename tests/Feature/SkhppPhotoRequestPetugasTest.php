@@ -24,6 +24,38 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         (require database_path('migrations/2026_11_18_120000_add_lampiran_title_fields_to_skhpps_table.php'))->up();
         (require database_path('migrations/2026_11_25_100000_add_mitra_pks_to_skhpps_table.php'))->up();
         (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
+        \Illuminate\Support\Facades\Schema::create('categories', function (\Illuminate\Database\Schema\Blueprint $t) {
+            $t->id(); $t->string('name'); $t->string('code'); $t->integer('start_number')->default(1); $t->boolean('is_telegram')->default(false); $t->timestamps();
+        });
+        \Illuminate\Support\Facades\Schema::create('sub_categories', function (\Illuminate\Database\Schema\Blueprint $t) {
+            $t->id(); $t->foreignId('category_id'); $t->string('name'); $t->string('sub_code')->nullable(); $t->timestamps();
+        });
+        \Illuminate\Support\Facades\DB::table('categories')->insert([
+            ['id' => 1, 'name' => 'SKHPP Dinas Militer & PNS', 'code' => 'SKHPP-D'],
+            ['id' => 2, 'name' => 'SKHPP Mitra Kerja / Perusahaan', 'code' => 'SKHPP-P'],
+        ]);
+        \Illuminate\Support\Facades\DB::table('sub_categories')->insert([
+            ['id' => 7, 'category_id' => 1, 'name' => 'PNS'],
+            ['id' => 8, 'category_id' => 2, 'name' => 'Mitra PKS'],
+        ]);
+    }
+
+    public function test_create_stores_format_and_letter_type(): void
+    {
+        $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', $this->isian(['format' => 'perusahaan', 'letter_sub_category_id' => 8]))
+            ->assertOk()->assertJsonPath('format', 'perusahaan')->assertJsonPath('letter_sub_category_id', 8);
+    }
+
+    public function test_letter_type_must_belong_to_chosen_format(): void
+    {
+        $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', $this->isian(['format' => 'dinas', 'letter_sub_category_id' => 8]))
+            ->assertStatus(422)->assertJsonValidationErrors(['letter_sub_category_id']);
+    }
+
+    public function test_index_provides_letter_types_for_the_qr_form(): void
+    {
+        $this->actingAs($this->makeUser())->get('/skhpp')->assertInertia(fn (Assert $p) => $p
+            ->where('agendaSurat.dinas.jenis.0.id', 7)->where('agendaSurat.perusahaan.jenis.0.id', 8));
     }
 
     private function isian(array $over = []): array
@@ -31,6 +63,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         return array_merge([
             'nama' => 'Ketut Uji', 'pengantar_dari' => 'Dandenma', 'pengantar_nomor' => 'B/12/XI/2026',
             'pengantar_tanggal' => '2026-11-30', 'kegiatan' => 'Seleksi Diktukpa', 'is_pernikahan' => false,
+            'format' => 'dinas',
         ], $over);
     }
 

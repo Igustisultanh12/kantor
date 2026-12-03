@@ -10,6 +10,7 @@ const props = defineProps({
     skhpps: Object,
     filters: Object,
     permintaanFoto: { type: Array, default: () => [] },
+    agendaSurat: { type: Object, default: () => ({}) },
 });
 
 const page = usePage();
@@ -326,7 +327,7 @@ const formatDate = (dateStr) => {
             </div>
 
             <!-- Permintaan pas foto dari pemohon (QR sekali pakai) -->
-            <PermintaanFotoPanel :items="permintaanFoto" />
+            <PermintaanFotoPanel :items="permintaanFoto" :agenda-surat="agendaSurat" />
 
             <!-- Filter & Search Bar -->
             <div class="bg-white p-5 rounded-3xl shadow-xs border border-slate-100 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">

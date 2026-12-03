@@ -17,6 +17,8 @@ return new class extends Migration
             $table->date('pengantar_tanggal');
             $table->string('kegiatan');
             $table->boolean('is_pernikahan')->default(false);
+            $table->string('format', 20)->default('dinas'); // dinas (SKHPP-D) | perusahaan (SKHPP-P)
+            $table->unsignedBigInteger('letter_sub_category_id')->nullable(); // Jenis Surat di Agenda Surat
             $table->string('token_hash', 64)->nullable()->unique();
             $table->text('token')->nullable(); // terenkripsi, untuk "Tampilkan QR" lagi
             $table->timestamp('expires_at')->nullable();
