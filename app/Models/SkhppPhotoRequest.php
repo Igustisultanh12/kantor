@@ -18,11 +18,11 @@ class SkhppPhotoRequest extends Model
     protected $fillable = [
         'nama', 'pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan', 'is_pernikahan',
         'format', 'letter_sub_category_id',
-        'token_hash', 'token', 'expires_at', 'foto_1', 'foto_2', 'uploaded_at', 'uploaded_via',
+        'token_hash', 'token_hash_lama', 'token', 'expires_at', 'foto_1', 'foto_2', 'uploaded_at', 'uploaded_via',
         'status', 'skhpp_id', 'created_by',
     ];
 
-    protected $hidden = ['token', 'token_hash'];
+    protected $hidden = ['token', 'token_hash', 'token_hash_lama'];
 
     protected $casts = [
         'is_pernikahan' => 'boolean',
@@ -37,6 +37,8 @@ class SkhppPhotoRequest extends Model
     {
         $token = Str::random(40);
         $this->forceFill([
+            // Link yang digantikan masih dikenali, supaya pemohon melihat "tidak berlaku", bukan 404.
+            'token_hash_lama' => $this->token_hash ?? $this->token_hash_lama,
             'token_hash' => hash('sha256', $token),
             'token' => $token,
             'expires_at' => now()->addHours(self::MASA_LINK_JAM),

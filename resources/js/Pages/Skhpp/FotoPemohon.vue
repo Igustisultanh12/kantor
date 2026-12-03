@@ -26,6 +26,7 @@ const lengkap = computed(() => kolom.value.every((k) => form[k]));
 // Perkecil foto di HP sebelum dikirim (hemat kuota); hasil selalu JPEG sehingga foto HEIC ikut terkonversi.
 const SISI_MAKS = 1600;
 const KUALITAS = 0.85;
+const BATAS_BYTE = 10 * 1024 * 1024; // sama dengan batas server (max:10240 KB)
 const perkecil = (file) => new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -38,7 +39,9 @@ const perkecil = (file) => new Promise((resolve) => {
         URL.revokeObjectURL(url);
         canvas.toBlob((blob) => resolve(blob ? new File([blob], 'foto.jpg', { type: 'image/jpeg' }) : file), 'image/jpeg', KUALITAS);
     };
-    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); }; // biarkan server yang menolak bila bukan gambar
+    // Tidak bisa dibaca browser (mis. HEIC di Android): kirim apa adanya bila kecil, biar server yang menilai;
+    // bila besar, tolak di sini supaya pemohon mendapat pesan yang jelas, bukan error unggahan.
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file.size > BATAS_BYTE ? null : file); };
     img.src = url;
 });
 
@@ -48,6 +51,14 @@ const pilih = async (e, k) => {
     menyiapkan.value = true;
     try {
         const kecil = await perkecil(file);
+        if (!kecil) {
+            form[k] = null;
+            if (preview[k]) URL.revokeObjectURL(preview[k]);
+            preview[k] = null;
+            form.setError(k, 'Foto tidak bisa dibaca dan ukurannya lebih dari 10 MB. Pilih foto lain atau ambil foto langsung dengan kamera (format JPG).');
+            e.target.value = '';
+            return;
+        }
         form[k] = kecil;
         if (preview[k]) URL.revokeObjectURL(preview[k]);
         preview[k] = URL.createObjectURL(kecil);

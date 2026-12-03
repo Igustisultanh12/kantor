@@ -19,6 +19,7 @@ class SkhppFotoPemohonTest extends TestCase
         parent::setUp();
         Storage::fake('public');
         (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
+        (require database_path('migrations/2026_12_04_100000_add_token_hash_lama_to_skhpp_photo_requests_table.php'))->up();
     }
 
     /** @return array{0: SkhppPhotoRequest, 1: string} */
@@ -117,6 +118,34 @@ class SkhppFotoPemohonTest extends TestCase
         $this->assertNotNull(SkhppPhotoRequest::findOpenByToken($token));
         $this->post("/foto-skhpp/{$token}", ['foto_1' => $this->foto(), 'foto_2' => $this->foto('istri.jpg')])->assertRedirect();
         $this->assertNotNull($r->fresh()->foto_2);
+    }
+
+    public function test_link_after_staff_upload_says_not_valid_instead_of_received(): void
+    {
+        [$r, $token] = $this->permintaan();
+        $r->forceFill(['foto_1' => 'skhpp_photos/x.jpg', 'uploaded_via' => 'petugas', 'status' => 'foto_diterima'])->save();
+        $r->consumeLink();
+
+        $this->get("/foto-skhpp/{$token}")->assertInertia(fn (Assert $p) => $p->where('state', 'tidak_berlaku'));
+    }
+
+    public function test_link_still_says_received_after_skhpp_created(): void
+    {
+        [$r, $token] = $this->permintaan();
+        $this->post("/foto-skhpp/{$token}", ['foto_1' => $this->foto()]);
+        $r->refresh()->forceFill(['status' => 'selesai'])->save();
+
+        $this->get("/foto-skhpp/{$token}")->assertInertia(fn (Assert $p) => $p->where('state', 'terkirim')->missing('nama'));
+    }
+
+    public function test_replaced_link_says_not_valid_instead_of_404(): void
+    {
+        [$r, $lama] = $this->permintaan();
+        $r->issueLink();
+
+        $this->get("/foto-skhpp/{$lama}")->assertOk()->assertInertia(fn (Assert $p) => $p->where('state', 'tidak_berlaku')->missing('nama'));
+        $this->post("/foto-skhpp/{$lama}", ['foto_1' => $this->foto()])->assertRedirect("/foto-skhpp/{$lama}");
+        $this->assertNull($r->fresh()->foto_1);
     }
 
     public function test_unknown_token_is_404(): void

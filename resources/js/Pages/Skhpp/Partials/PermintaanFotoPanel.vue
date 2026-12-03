@@ -65,6 +65,8 @@ const muatStatus = async () => {
         const baruDiterima = qr.value.status !== 'foto_diterima' && data.status === 'foto_diterima';
         qr.value = data;
         if (baruDiterima) { berhentiMenunggu(); muatUlangDaftar(); }
+        // Ditutup petugas lain (dibatalkan / sudah jadi SKHPP) saat jendela terbuka: berhenti cek, tampilkan "tidak berlaku".
+        if (!['menunggu_foto', 'foto_diterima'].includes(data.status)) { berhentiMenunggu(); muatUlangDaftar(); }
     } catch { /* jaringan: dicoba lagi pada sinyal/cek berikutnya */ }
 };
 
@@ -292,7 +294,7 @@ const adaItem = computed(() => props.items.length > 0);
                     <div class="flex justify-center gap-2">
                         <button type="button" @click="tutupQr" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase rounded-2xl">Tutup</button>
                         <button type="button" @click="fotoUlang(qr)" class="px-5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-black uppercase rounded-2xl">Minta foto ulang</button>
-                        <button type="button" @click="lanjutkan(qr)"class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase rounded-2xl">Lanjutkan ke SKHPP</button>
+                        <button type="button" @click="lanjutkan(qr)" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase rounded-2xl">Lanjutkan ke SKHPP</button>
                     </div>
                 </template>
 
@@ -310,7 +312,9 @@ const adaItem = computed(() => props.items.length > 0);
                 </template>
 
                 <template v-else>
-                    <p class="text-xs text-slate-500">Link sudah tidak berlaku. Buat link baru dari daftar permintaan.</p>
+                    <p class="text-xs text-slate-500">{{ qr.status === 'batal' ? 'Permintaan ini sudah dibatalkan.'
+                        : qr.status === 'selesai' ? 'Permintaan ini sudah dilanjutkan menjadi SKHPP.'
+                        : 'Link sudah tidak berlaku. Buat link baru dari daftar permintaan.' }}</p>
                     <button type="button" @click="tutupQr" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase rounded-2xl">Tutup</button>
                 </template>
             </div>

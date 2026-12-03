@@ -6,6 +6,7 @@ import SkhppForm from './Partials/SkhppForm.vue';
 defineProps({
     agendaSurat: Object,
     permintaanFoto: { type: Object, default: null },
+    permintaanTidakBerlaku: { type: Boolean, default: false },
 });
 </script>
 
@@ -29,6 +30,10 @@ defineProps({
                 <Link :href="route('skhpp.index')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase rounded-xl transition-all">
                     Kembali
                 </Link>
+            </div>
+
+            <div v-if="permintaanTidakBerlaku" role="alert" class="p-4 rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold">
+                Permintaan foto yang dipilih sudah dilanjutkan menjadi SKHPP atau sudah dibatalkan. Formulir di bawah kosong; isi manual atau kembali ke daftar SKHPP.
             </div>
 
             <SkhppForm :agenda-surat="agendaSurat" :permintaan="permintaanFoto" />

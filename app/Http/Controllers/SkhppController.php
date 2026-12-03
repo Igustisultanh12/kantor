@@ -61,10 +61,11 @@ class SkhppController extends Controller
             'skhpps' => $skhpps,
             'filters' => $request->only(['search', 'status', 'kategori']),
             // Permintaan pas foto yang belum dilanjutkan menjadi SKHPP
-            'permintaanFoto' => \App\Models\SkhppPhotoRequest::whereIn('status', \App\Models\SkhppPhotoRequest::STATUS_TERBUKA)
+            // Closure: hanya dihitung bila diminta (muat ulang sebagian lewat realtime/panel tidak menghitung semuanya).
+            'permintaanFoto' => fn () => \App\Models\SkhppPhotoRequest::whereIn('status', \App\Models\SkhppPhotoRequest::STATUS_TERBUKA)
                 ->latest('id')->get()->map->toPetugasArray()->values(),
             // Format & Jenis Surat untuk form QR permintaan foto (sama dengan form SKHPP)
-            'agendaSurat' => $this->agendaSurat(),
+            'agendaSurat' => fn () => $this->agendaSurat(),
         ]);
     }
 
@@ -82,6 +83,8 @@ class SkhppController extends Controller
         return Inertia::render('Skhpp/Create', [
             'agendaSurat' => $this->agendaSurat(),
             'permintaanFoto' => $permintaan?->toPetugasArray(),
+            // ?permintaan= menunjuk permintaan yang sudah dipakai/dibatalkan: tampilkan peringatan, bukan form kosong diam-diam.
+            'permintaanTidakBerlaku' => $request->filled('permintaan') && !$permintaan,
         ]);
     }
 
@@ -202,25 +205,28 @@ class SkhppController extends Controller
                 if ($request->boolean('is_pernikahan') && !$request->hasFile('foto_2') && !$baris->foto_2) {
                     throw \Illuminate\Validation\ValidationException::withMessages(['foto_2' => 'Foto calon istri belum ada. Unggah foto di formulir ini.']);
                 }
+                $statusSebelum = $baris->status;
                 $baris->forceFill(['status' => 'selesai'])->save();
                 $baris->consumeLink();
-                return $baris;
+                return [$baris, $statusSebelum];
             });
-            $permintaan = $dikunci;
+            [$permintaan, $statusPermintaanSebelum] = $dikunci;
         }
 
+        $fotoBaru = [];
         $foto1Path = $permintaan?->foto_1;
-        if ($request->hasFile('foto_1')) {
-            $foto1Path = $request->file('foto_1')->store('skhpp_photos', 'public');
-        }
-
         $foto2Path = $request->boolean('is_pernikahan') ? $permintaan?->foto_2 : null;
-        if ($request->hasFile('foto_2')) {
-            $foto2Path = $request->file('foto_2')->store('skhpp_photos', 'public');
-        }
 
         $user = auth()->user();
         $code = 'SKHPP-' . strtoupper(Str::random(10));
+
+        try {
+        if ($request->hasFile('foto_1')) {
+            $foto1Path = $fotoBaru[] = $request->file('foto_1')->store('skhpp_photos', 'public');
+        }
+        if ($request->hasFile('foto_2')) {
+            $foto2Path = $fotoBaru[] = $request->file('foto_2')->store('skhpp_photos', 'public');
+        }
 
         $skhpp = Skhpp::create([
             'kategori_personel' => $request->kategori_personel,
@@ -256,8 +262,19 @@ class SkhppController extends Controller
             'operator_nrp_pangkat' => ($user->pangkat ? $user->pangkat . ' ' : '') . ($user->nrp ? 'NRP. ' . $user->nrp : ''),
             'submitted_at' => now(),
         ]);
+        } catch (\Throwable $e) {
+            // SKHPP gagal dibuat: permintaan foto dibuka kembali agar bisa dilanjutkan lagi, foto form dibuang.
+            $permintaan?->forceFill(['status' => $statusPermintaanSebelum])->save();
+            Storage::disk('public')->delete($fotoBaru);
+            throw $e;
+        }
 
-        $permintaan?->forceFill(['skhpp_id' => $skhpp->id])->save();
+        if ($permintaan) {
+            $permintaan->forceFill(['skhpp_id' => $skhpp->id])->save();
+            // Foto pemohon yang tidak dipakai SKHPP (diganti di form / bukan pernikahan) tidak dibiarkan di server.
+            $tidakDipakai = array_diff(array_filter([$permintaan->foto_1, $permintaan->foto_2]), [$foto1Path, $foto2Path]);
+            Storage::disk('public')->delete(array_values($tidakDipakai));
+        }
 
         // Simpan Anggota Pengikut jika ada
         if ($request->has_pengikut && !empty($request->members)) {

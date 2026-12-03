@@ -27,6 +27,7 @@ class SkhppFormFlowTest extends TestCase
         (require database_path('migrations/2026_11_18_120000_add_lampiran_title_fields_to_skhpps_table.php'))->up();
         (require database_path('migrations/2026_11_25_100000_add_mitra_pks_to_skhpps_table.php'))->up();
         (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
+        (require database_path('migrations/2026_12_04_100000_add_token_hash_lama_to_skhpp_photo_requests_table.php'))->up();
         Schema::create('categories', function (Blueprint $t) {
             $t->id(); $t->string('name'); $t->string('code'); $t->integer('start_number')->default(1); $t->boolean('is_telegram')->default(false); $t->timestamps();
         });
@@ -98,6 +99,47 @@ class SkhppFormFlowTest extends TestCase
         $this->actingAs($this->makeUser())->post('/skhpp', $payload)->assertSessionHasNoErrors();
 
         $this->assertSame('skhpp_photos/baru.jpg', Skhpp::firstOrFail()->foto_1);
+    }
+
+    public function test_unused_request_photos_are_deleted_after_skhpp_saved(): void
+    {
+        Storage::disk('public')->put('skhpp_photos/pemohon1.jpg', 'x');
+        Storage::disk('public')->put('skhpp_photos/pemohon2.jpg', 'x');
+        // Permintaan pernikahan, tapi petugas mengganti foto_1 di form dan menyimpan sebagai non-pernikahan.
+        $r = $this->permintaanFoto(['is_pernikahan' => true, 'foto_1' => 'skhpp_photos/pemohon1.jpg', 'foto_2' => 'skhpp_photos/pemohon2.jpg']);
+
+        $this->actingAs($this->makeUser())->post('/skhpp', $this->payload(['photo_request_id' => $r->id]))->assertSessionHasNoErrors();
+
+        Storage::disk('public')->assertMissing('skhpp_photos/pemohon1.jpg');
+        Storage::disk('public')->assertMissing('skhpp_photos/pemohon2.jpg');
+        Storage::disk('public')->assertExists(Skhpp::firstOrFail()->foto_1);
+    }
+
+    public function test_request_reopens_when_skhpp_creation_fails(): void
+    {
+        $r = $this->permintaanFoto();
+        Skhpp::creating(fn () => throw new \RuntimeException('gagal simpan'));
+        $payload = $this->payload(['photo_request_id' => $r->id]);
+        unset($payload['foto_1']);
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->actingAs($this->makeUser())->post('/skhpp', $payload);
+            $this->fail('Harusnya melempar exception.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('gagal simpan', $e->getMessage());
+        }
+
+        $this->assertSame('foto_diterima', $r->fresh()->status);
+        $this->assertSame('skhpp_photos/a.jpg', $r->fresh()->foto_1);
+    }
+
+    public function test_create_with_closed_request_flags_it(): void
+    {
+        $r = $this->permintaanFoto(['status' => 'selesai']);
+        $this->actingAs($this->makeUser())->get("/skhpp/create?permintaan={$r->id}")
+            ->assertInertia(fn ($p) => $p->where('permintaanFoto', null)->where('permintaanTidakBerlaku', true));
+        $this->get('/skhpp/create')->assertInertia(fn ($p) => $p->where('permintaanTidakBerlaku', false));
     }
 
     public function test_request_cannot_become_two_skhpps(): void
