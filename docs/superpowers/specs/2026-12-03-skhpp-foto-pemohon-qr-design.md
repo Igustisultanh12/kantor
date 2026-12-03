@@ -48,13 +48,14 @@ melengkapi sisanya.
 |---|---|
 | `nama`, `pengantar_dari`, `pengantar_nomor`, `pengantar_tanggal` (date), `kegiatan` | 5 isian petugas |
 | `is_pernikahan` (bool) | menentukan 1 atau 2 foto |
-| `token_hash` (sha256, unik), `expires_at` | link aktif; token asli tidak disimpan |
+| `token_hash` (sha256, unik), `token` (terenkripsi), `expires_at` | link aktif |
 | `foto_1`, `foto_2`, `uploaded_at`, `uploaded_via` (`pemohon`/`petugas`) | hasil unggah |
 | `status` | `menunggu_foto` → `foto_diterima` → `selesai`; atau `batal` |
 | `skhpp_id` (nullable), `created_by` | tautan ke SKHPP yang dibuat; pembuat |
 
 ### Link sekali pakai (keputusan saya, sudah dijelaskan ke user)
-- Token acak 40 karakter, hanya hash-nya disimpan. URL pendek: `/foto-skhpp/{token}` (cocok untuk QR).
+- Token acak 40 karakter; dicari lewat hash-nya, dan disimpan terenkripsi supaya "Tampilkan QR" bisa
+  memunculkan link yang sama lagi. URL pendek: `/foto-skhpp/{token}` (cocok untuk QR).
 - **Terpakai saat foto berhasil tersimpan**, bukan saat dipindai. Simpan dalam transaksi dengan
   kunci baris (`lockForUpdate`), jadi dua kiriman bersamaan tidak bisa sama-sama lolos.
 - Berlaku **3×24 jam**. Setelah terpakai/kedaluwarsa/dibatalkan: halaman hanya menampilkan pesan
@@ -76,7 +77,8 @@ melengkapi sisanya.
 - Membuat permintaan → jendela berisi **QR** (pakai `qrcode.vue` yang sudah ada), link, tombol
   **Salin link**.
 - **Realtime tanpa refresh** memakai sistem realtime yang sudah ada (Reverb, `App\Events\DataChanged`,
-  `resources/js/Utils/realtime.js`): saat foto pemohon tersimpan, server memancarkan
+  `resources/js/Utils/realtime.js`): model permintaan foto didaftarkan sebagai modul `skhpp` di
+  `App\Support\Realtime::MODULES`, jadi saat foto pemohon tersimpan server otomatis memancarkan
   `DataChanged(['skhpp'])`; halaman SKHPP sudah mendengarkan modul `skhpp` dan memuat ulang datanya
   sendiri, sehingga panel langsung menampilkan foto.
 - Catatan: `realtime.js` menunda muat ulang selama ada dialog terbuka. Jadi jendela QR mendengarkan
