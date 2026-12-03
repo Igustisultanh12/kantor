@@ -21,7 +21,8 @@ class SkhppFotoPemohonController extends Controller
         $r = $this->cari($token);
         $props = ['settings' => $this->settingsPublik(), 'token' => $token];
 
-        if ($request->boolean('terkirim') && $r->status === 'foto_diterima' && !$r->linkTerbuka()) {
+        // Link ini sudah dipakai untuk mengirim foto (hash token masih milik permintaan ini).
+        if ($r->status === 'foto_diterima' && !$r->linkTerbuka()) {
             return Inertia::render('Skhpp/FotoPemohon', [...$props, 'state' => 'terkirim']);
         }
         if (!$r->linkTerbuka()) {

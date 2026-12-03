@@ -89,7 +89,8 @@ class SkhppPhotoRequestPetugasTest extends TestCase
     {
         $r = $this->buat();
         $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json'])
-            ->assertOk()->assertJsonPath('status', 'foto_diterima')->assertJsonPath('uploaded_via', 'petugas')->assertJsonPath('link', null);
+            ->assertOk()->assertJsonPath('status', 'foto_diterima')->assertJsonPath('uploaded_via', 'petugas')->assertJsonPath('link', null)
+            ->assertJsonPath('foto_1_url', '/storage/' . $r->fresh()->foto_1); // relatif, sama dengan pratinjau form SKHPP
         $pertama = $r->fresh()->foto_1;
         Storage::disk('public')->assertExists($pertama);
         $this->assertStringStartsWith('skhpp_photos/', $pertama);
@@ -97,6 +98,22 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('b.jpg', 30, 40)], ['Accept' => 'application/json'])->assertOk();
         Storage::disk('public')->assertMissing($pertama);
         Storage::disk('public')->assertExists($r->fresh()->foto_1);
+    }
+
+    public function test_request_photo_again_deletes_old_photos_and_issues_new_link(): void
+    {
+        $r = $this->buat(['is_pernikahan' => true]);
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", [
+            'foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40), 'foto_2' => UploadedFile::fake()->image('b.jpg', 30, 40),
+        ], ['Accept' => 'application/json'])->assertOk();
+        [$f1, $f2] = [$r->fresh()->foto_1, $r->fresh()->foto_2];
+
+        $res = $this->postJson("/skhpp/permintaan-foto/{$r->id}/foto-ulang")->assertOk()
+            ->assertJsonPath('status', 'menunggu_foto')->assertJsonPath('foto_1_url', null)->assertJsonPath('foto_2_url', null);
+
+        Storage::disk('public')->assertMissing($f1);
+        Storage::disk('public')->assertMissing($f2);
+        $this->assertSame($r->id, SkhppPhotoRequest::findOpenByToken($this->token($res->json('link')))?->id);
     }
 
     public function test_wedding_staff_upload_needs_both_photos(): void

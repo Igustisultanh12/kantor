@@ -42,6 +42,19 @@ class SkhppPhotoRequestController extends Controller
         return response()->json($photoRequest->fresh()->toPetugasArray());
     }
 
+    /** Minta foto ulang: hapus foto lama dari server, kembali menunggu foto, dan buat link baru. */
+    public function requestAgain(SkhppPhotoRequest $photoRequest): JsonResponse
+    {
+        $this->pastikanTerbuka($photoRequest);
+        self::hapusBerkas([$photoRequest->foto_1, $photoRequest->foto_2]);
+        $photoRequest->forceFill([
+            'foto_1' => null, 'foto_2' => null, 'uploaded_at' => null, 'uploaded_via' => null, 'status' => 'menunggu_foto',
+        ])->save();
+        $photoRequest->issueLink();
+
+        return response()->json($photoRequest->fresh()->toPetugasArray());
+    }
+
     /** Petugas melewati QR dan mengunggah foto sendiri. */
     public function upload(Request $request, SkhppPhotoRequest $photoRequest): JsonResponse
     {

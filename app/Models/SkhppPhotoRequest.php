@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -82,7 +81,8 @@ class SkhppPhotoRequest extends Model
 
     public function toPetugasArray(): array
     {
-        $url = fn (?string $p) => $p ? Storage::disk('public')->url($p) : null;
+        // Relatif (sama dengan pratinjau form SKHPP), tidak bergantung pada APP_URL.
+        $url = fn (?string $p) => $p ? '/storage/' . ltrim($p, '/') : null;
 
         return [
             'id' => $this->id,

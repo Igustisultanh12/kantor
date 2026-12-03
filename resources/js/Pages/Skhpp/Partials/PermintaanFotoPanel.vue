@@ -1,0 +1,309 @@
+<script setup>
+// Panel petugas: permintaan pas foto SKHPP yang diunggah pemohon lewat QR/link sekali pakai.
+// Pembaruan tanpa refresh: dengarkan sinyal realtime "skhpp" (resources/js/Utils/realtime.js),
+// dengan cadangan cek berkala selama jendela QR menunggu foto.
+import { computed, onBeforeUnmount, reactive, ref } from 'vue';
+import { router } from '@inertiajs/vue3';
+import axios from 'axios';
+import QrcodeVue from 'qrcode.vue';
+import { ask, notify } from '@/Utils/dialog';
+
+const props = defineProps({
+    items: { type: Array, default: () => [] },
+});
+
+const CEK_BERKALA_MS = 10000;
+
+const muatUlangDaftar = () => router.reload({ only: ['permintaanFoto'], preserveScroll: true, preserveState: true });
+const pesanGagal = (e, cadangan) => {
+    const errs = e?.response?.data?.errors;
+    return errs ? Object.values(errs).flat().join(' ') : (e?.response?.data?.message || cadangan);
+};
+const tanggalJam = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
+
+// ---------- Buat permintaan baru ----------
+const kosong = () => ({ nama: '', pengantar_dari: '', pengantar_nomor: '', pengantar_tanggal: '', kegiatan: '', is_pernikahan: false });
+const formBaru = reactive(kosong());
+const errorsBaru = ref({});
+const bukaBaru = ref(false);
+const menyimpan = ref(false);
+
+const mulaiBaru = () => { Object.assign(formBaru, kosong()); errorsBaru.value = {}; bukaBaru.value = true; };
+
+const simpanBaru = async () => {
+    menyimpan.value = true;
+    errorsBaru.value = {};
+    try {
+        const { data } = await axios.post(route('skhpp.photo-requests.store'), formBaru);
+        bukaBaru.value = false;
+        tampilkanQr(data);
+        muatUlangDaftar();
+    } catch (e) {
+        if (e?.response?.status === 422) errorsBaru.value = e.response.data.errors || {};
+        else notify(pesanGagal(e, 'Gagal membuat permintaan foto.'), 'error');
+    } finally {
+        menyimpan.value = false;
+    }
+};
+
+// ---------- Jendela QR (status diperbarui tanpa refresh) ----------
+const qr = ref(null); // data permintaan (toPetugasArray)
+let timer = null;
+
+const muatStatus = async () => {
+    if (!qr.value) return;
+    try {
+        const { data } = await axios.get(route('skhpp.photo-requests.show', qr.value.id));
+        const baruDiterima = qr.value.status !== 'foto_diterima' && data.status === 'foto_diterima';
+        qr.value = data;
+        if (baruDiterima) { berhentiMenunggu(); muatUlangDaftar(); }
+    } catch { /* jaringan: dicoba lagi pada sinyal/cek berikutnya */ }
+};
+
+const saatRealtime = (e) => { if (e?.detail?.modules?.includes('skhpp')) muatStatus(); };
+
+const mulaiMenunggu = () => {
+    berhentiMenunggu();
+    window.addEventListener('sinden:realtime', saatRealtime);
+    timer = setInterval(muatStatus, CEK_BERKALA_MS);
+};
+const berhentiMenunggu = () => {
+    window.removeEventListener('sinden:realtime', saatRealtime);
+    clearInterval(timer);
+    timer = null;
+};
+
+const tampilkanQr = (item) => {
+    qr.value = item;
+    if (item.status === 'menunggu_foto') mulaiMenunggu();
+};
+const tutupQr = () => { berhentiMenunggu(); qr.value = null; };
+onBeforeUnmount(berhentiMenunggu);
+
+const tersalin = ref(false);
+const salinLink = async () => {
+    try {
+        await navigator.clipboard.writeText(qr.value.link);
+        tersalin.value = true;
+        setTimeout(() => { tersalin.value = false; }, 2000);
+    } catch {
+        notify('Tidak bisa menyalin otomatis. Salin link secara manual.', 'warning');
+    }
+};
+
+// ---------- Aksi per permintaan ----------
+const linkBaru = async (item) => {
+    const lanjut = await ask(item.status === 'foto_diterima'
+        ? 'Buat link baru? Foto yang sudah masuk akan diganti oleh foto dari link baru, dan link lama tidak berlaku lagi.'
+        : 'Buat link baru? Link lama langsung tidak berlaku.', { confirmText: 'Buat link baru', danger: false });
+    if (!lanjut) return;
+    try {
+        const { data } = await axios.post(route('skhpp.photo-requests.relink', item.id));
+        tampilkanQr(data);
+        muatUlangDaftar();
+    } catch (e) {
+        notify(pesanGagal(e, 'Gagal membuat link baru.'), 'error');
+    }
+};
+
+// Foto kurang pas: hapus foto di server, kembali menunggu foto, dan tampilkan QR baru.
+const fotoUlang = async (item) => {
+    if (!await ask(`Minta foto ulang untuk ${item.nama}? Foto yang sudah masuk akan dihapus dari server dan QR/link baru dibuat.`, { confirmText: 'Hapus foto & buat QR baru', danger: true })) return;
+    try {
+        const { data } = await axios.post(route('skhpp.photo-requests.again', item.id));
+        tampilkanQr(data);
+        muatUlangDaftar();
+    } catch (e) {
+        notify(pesanGagal(e, 'Gagal meminta foto ulang.'), 'error');
+    }
+};
+
+const unggahUntuk = ref(null);
+const unggahFoto = reactive({ foto_1: null, foto_2: null });
+const errorsUnggah = ref({});
+const mengunggah = ref(false);
+const mulaiUnggah = (item) => { unggahUntuk.value = item; unggahFoto.foto_1 = null; unggahFoto.foto_2 = null; errorsUnggah.value = {}; };
+const kirimUnggah = async () => {
+    const fd = new FormData();
+    if (unggahFoto.foto_1) fd.append('foto_1', unggahFoto.foto_1);
+    if (unggahFoto.foto_2) fd.append('foto_2', unggahFoto.foto_2);
+    mengunggah.value = true;
+    errorsUnggah.value = {};
+    try {
+        await axios.post(route('skhpp.photo-requests.upload', unggahUntuk.value.id), fd);
+        unggahUntuk.value = null;
+        muatUlangDaftar();
+    } catch (e) {
+        if (e?.response?.status === 422 && e.response.data.errors) errorsUnggah.value = e.response.data.errors;
+        else notify(pesanGagal(e, 'Gagal mengunggah foto.'), 'error');
+    } finally {
+        mengunggah.value = false;
+    }
+};
+
+const batalkan = async (item) => {
+    if (!await ask(`Batalkan permintaan foto atas nama ${item.nama}? Foto yang sudah masuk akan dihapus.`, { confirmText: 'Batalkan permintaan' })) return;
+    try {
+        await axios.delete(route('skhpp.photo-requests.destroy', item.id));
+        muatUlangDaftar();
+    } catch (e) {
+        notify(pesanGagal(e, 'Gagal membatalkan permintaan.'), 'error');
+    }
+};
+
+const lanjutkan = (item) => router.visit(route('skhpp.create', { permintaan: item.id }));
+
+const labelStatus = (item) => item.status === 'foto_diterima' ? 'Foto diterima' : (item.link_kedaluwarsa ? 'Link kedaluwarsa' : 'Menunggu foto');
+const warnaStatus = (item) => item.status === 'foto_diterima'
+    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    : (item.link_kedaluwarsa ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200');
+
+const masukan = 'w-full text-xs font-semibold px-4 py-2.5 rounded-xl border-slate-200 focus:border-emerald-500 focus:ring-emerald-500';
+const labelKecil = 'block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5';
+const tombolKecil = 'px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition';
+const adaItem = computed(() => props.items.length > 0);
+</script>
+
+<template>
+    <div class="bg-white p-5 rounded-3xl shadow-xs border border-slate-100 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-black text-slate-900 uppercase tracking-tight">Foto dari Pemohon</h2>
+                <p class="text-xs text-slate-500">Isi data singkat, tunjukkan QR ke pemohon, lalu foto masuk ke sini tanpa perlu memuat ulang halaman.</p>
+            </div>
+            <button type="button" @click="mulaiBaru" class="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider rounded-2xl transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2m4 0v6m-4 0h4"></path></svg>
+                SKHPP Baru (foto dari pemohon)
+            </button>
+        </div>
+
+        <div v-if="adaItem" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            <div v-for="item in items" :key="item.id" class="p-4 rounded-2xl border border-slate-200 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-sm font-extrabold text-slate-900 truncate">{{ item.nama }}</p>
+                        <p class="text-[11px] text-slate-500 truncate">{{ item.pengantar_dari }} · {{ item.pengantar_nomor }}</p>
+                    </div>
+                    <span class="shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-black uppercase" :class="warnaStatus(item)">{{ labelStatus(item) }}</span>
+                </div>
+                <div v-if="item.foto_1_url" class="flex gap-2">
+                    <img :src="item.foto_1_url" :alt="`${item.label_foto.foto_1} ${item.nama}`" class="w-16 h-20 object-cover rounded-lg border border-slate-200" />
+                    <img v-if="item.foto_2_url" :src="item.foto_2_url" :alt="`${item.label_foto.foto_2} ${item.nama}`" class="w-16 h-20 object-cover rounded-lg border border-slate-200" />
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                    <button v-if="item.link" type="button" @click="tampilkanQr(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">Tampilkan QR</button>
+                    <button v-if="item.status === 'foto_diterima'" type="button" @click="fotoUlang(item)" :class="tombolKecil" class="bg-amber-50 hover:bg-amber-100 text-amber-700">Minta foto ulang</button>
+                    <button v-else type="button" @click="linkBaru(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">Buat link baru</button>
+                    <button type="button" @click="mulaiUnggah(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">{{ item.status === 'foto_diterima' ? 'Unggah ulang (petugas)' : 'Unggah foto sendiri' }}</button>
+                    <button type="button" @click="lanjutkan(item)" :class="tombolKecil" class="bg-emerald-600 hover:bg-emerald-700 text-white">Lanjutkan ke SKHPP</button>
+                    <button type="button" @click="batalkan(item)" :class="tombolKecil" class="text-rose-600 hover:bg-rose-50">Batalkan</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dialog di-teleport ke body: induk layout membuat posisi fixed terpotong di dalam kartu -->
+        <Teleport to="body">
+        <!-- Dialog: buat permintaan -->
+        <div v-if="bukaBaru" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50" role="dialog" aria-modal="true" aria-labelledby="judul-permintaan-baru" @keydown.esc="bukaBaru = false">
+            <form @submit.prevent="simpanBaru" class="w-full max-w-lg bg-white rounded-3xl p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+                <h3 id="judul-permintaan-baru" class="text-base font-black text-slate-900 uppercase tracking-tight">SKHPP Baru: foto dari pemohon</h3>
+                <div>
+                    <label for="pf-nama" :class="labelKecil">Nama pemohon</label>
+                    <input id="pf-nama" v-model="formBaru.nama" type="text" required :class="masukan" />
+                    <p v-if="errorsBaru.nama" class="mt-1 text-xs text-rose-600">{{ errorsBaru.nama[0] }}</p>
+                </div>
+                <div>
+                    <label for="pf-dari" :class="labelKecil">Surat dari</label>
+                    <input id="pf-dari" v-model="formBaru.pengantar_dari" type="text" required placeholder="Contoh: Dandenma Kodaeral V" :class="masukan" />
+                    <p v-if="errorsBaru.pengantar_dari" class="mt-1 text-xs text-rose-600">{{ errorsBaru.pengantar_dari[0] }}</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="pf-nomor" :class="labelKecil">Nomor surat</label>
+                        <input id="pf-nomor" v-model="formBaru.pengantar_nomor" type="text" required :class="masukan" />
+                        <p v-if="errorsBaru.pengantar_nomor" class="mt-1 text-xs text-rose-600">{{ errorsBaru.pengantar_nomor[0] }}</p>
+                    </div>
+                    <div>
+                        <label for="pf-tanggal" :class="labelKecil">Tanggal surat</label>
+                        <input id="pf-tanggal" v-model="formBaru.pengantar_tanggal" type="date" required :class="masukan" />
+                        <p v-if="errorsBaru.pengantar_tanggal" class="mt-1 text-xs text-rose-600">{{ errorsBaru.pengantar_tanggal[0] }}</p>
+                    </div>
+                </div>
+                <div>
+                    <label for="pf-kegiatan" :class="labelKecil">Peruntukan (kegiatan)</label>
+                    <input id="pf-kegiatan" v-model="formBaru.kegiatan" type="text" required placeholder="Contoh: Seleksi Diktukpa LVI/56 TA. 2026" :class="masukan" />
+                    <p v-if="errorsBaru.kegiatan" class="mt-1 text-xs text-rose-600">{{ errorsBaru.kegiatan[0] }}</p>
+                </div>
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                    <input v-model="formBaru.is_pernikahan" type="checkbox" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                    SKHPP pernikahan (2 foto: calon suami & calon istri)
+                </label>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="bukaBaru = false" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase rounded-2xl">Batal</button>
+                    <button type="submit" :disabled="menyimpan" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase rounded-2xl disabled:opacity-50">{{ menyimpan ? 'Menyimpan…' : 'Buat QR' }}</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Dialog: QR -->
+        <div v-if="qr" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50" role="dialog" aria-modal="true" aria-labelledby="judul-qr" @keydown.esc="tutupQr">
+            <div class="w-full max-w-md bg-white rounded-3xl p-6 space-y-4 shadow-xl text-center">
+                <h3 id="judul-qr" class="text-base font-black text-slate-900 uppercase tracking-tight">{{ qr.nama }}</h3>
+
+                <template v-if="qr.status === 'foto_diterima'">
+                    <p class="inline-block px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black uppercase">Foto diterima</p>
+                    <div class="flex justify-center gap-3">
+                        <img :src="qr.foto_1_url" :alt="qr.label_foto.foto_1" class="w-32 h-40 object-cover rounded-xl border border-slate-200" />
+                        <img v-if="qr.foto_2_url" :src="qr.foto_2_url" :alt="qr.label_foto.foto_2" class="w-32 h-40 object-cover rounded-xl border border-slate-200" />
+                    </div>
+                    <div class="flex justify-center gap-2">
+                        <button type="button" @click="tutupQr" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase rounded-2xl">Tutup</button>
+                        <button type="button" @click="fotoUlang(qr)" class="px-5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-black uppercase rounded-2xl">Minta foto ulang</button>
+                        <button type="button" @click="lanjutkan(qr)"class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase rounded-2xl">Lanjutkan ke SKHPP</button>
+                    </div>
+                </template>
+
+                <template v-else-if="qr.link">
+                    <p class="text-xs text-slate-500">Minta pemohon memindai QR ini dengan kamera HP, atau kirimkan link-nya. Link hanya bisa dipakai sekali.</p>
+                    <div class="inline-block p-3 bg-white border-4 border-slate-900 rounded-2xl">
+                        <qrcode-vue :value="qr.link" :size="220" level="M" />
+                    </div>
+                    <p class="text-[11px] text-slate-500 break-all">{{ qr.link }}</p>
+                    <p class="text-[11px] text-slate-400">Berlaku sampai {{ tanggalJam(qr.expires_at) }} · Menunggu foto…</p>
+                    <div class="flex justify-center gap-2">
+                        <button type="button" @click="salinLink" class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase rounded-2xl">{{ tersalin ? 'Tersalin' : 'Salin link' }}</button>
+                        <button type="button" @click="tutupQr" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase rounded-2xl">Tutup</button>
+                    </div>
+                </template>
+
+                <template v-else>
+                    <p class="text-xs text-slate-500">Link sudah tidak berlaku. Buat link baru dari daftar permintaan.</p>
+                    <button type="button" @click="tutupQr" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase rounded-2xl">Tutup</button>
+                </template>
+            </div>
+        </div>
+
+        <!-- Dialog: unggah foto oleh petugas -->
+        <div v-if="unggahUntuk" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50" role="dialog" aria-modal="true" aria-labelledby="judul-unggah" @keydown.esc="unggahUntuk = null">
+            <form @submit.prevent="kirimUnggah" class="w-full max-w-md bg-white rounded-3xl p-6 space-y-4 shadow-xl">
+                <h3 id="judul-unggah" class="text-base font-black text-slate-900 uppercase tracking-tight">Unggah foto: {{ unggahUntuk.nama }}</h3>
+                <div>
+                    <label for="pu-foto1" :class="labelKecil">{{ unggahUntuk.label_foto.foto_1 }}</label>
+                    <input id="pu-foto1" type="file" accept="image/jpeg,image/png" required @change="unggahFoto.foto_1 = $event.target.files[0] || null" class="block w-full text-xs text-slate-500" />
+                    <p v-if="errorsUnggah.foto_1" class="mt-1 text-xs text-rose-600">{{ errorsUnggah.foto_1[0] }}</p>
+                </div>
+                <div v-if="unggahUntuk.label_foto.foto_2">
+                    <label for="pu-foto2" :class="labelKecil">{{ unggahUntuk.label_foto.foto_2 }}</label>
+                    <input id="pu-foto2" type="file" accept="image/jpeg,image/png" required @change="unggahFoto.foto_2 = $event.target.files[0] || null" class="block w-full text-xs text-slate-500" />
+                    <p v-if="errorsUnggah.foto_2" class="mt-1 text-xs text-rose-600">{{ errorsUnggah.foto_2[0] }}</p>
+                </div>
+                <p class="text-[11px] text-slate-500">Link QR untuk permintaan ini akan ditutup setelah foto tersimpan.</p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" @click="unggahUntuk = null" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase rounded-2xl">Batal</button>
+                    <button type="submit" :disabled="mengunggah" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase rounded-2xl disabled:opacity-50">{{ mengunggah ? 'Mengunggah…' : 'Simpan foto' }}</button>
+                </div>
+            </form>
+        </div>
+        </Teleport>
+    </div>
+</template>

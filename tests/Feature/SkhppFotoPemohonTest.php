@@ -76,6 +76,9 @@ class SkhppFotoPemohonTest extends TestCase
         Storage::disk('public')->assertExists($r->foto_1);
         $this->get("/foto-skhpp/{$token}?terkirim=1")->assertOk()->assertInertia(fn (Assert $p) => $p
             ->where('state', 'terkirim')->missing('nama'));
+        // Dibuka lagi kemudian (tanpa ?terkirim): tetap "Foto sudah diterima".
+        $this->get("/foto-skhpp/{$token}")->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('state', 'terkirim')->missing('nama'));
     }
 
     public function test_link_cannot_be_used_twice(): void
