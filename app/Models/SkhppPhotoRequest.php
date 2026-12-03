@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/**
+ * Permintaan pas foto SKHPP: petugas mengisi data singkat, pemohon mengunggah foto
+ * lewat link/QR sekali pakai. Link dicari lewat hash token; token disimpan terenkripsi
+ * hanya agar petugas bisa menampilkan QR yang sama lagi.
+ */
+class SkhppPhotoRequest extends Model
+{
+    public const MASA_LINK_JAM = 72;
+    public const STATUS_TERBUKA = ['menunggu_foto', 'foto_diterima'];
+
+    protected $fillable = [
+        'nama', 'pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan', 'is_pernikahan',
+        'token_hash', 'token', 'expires_at', 'foto_1', 'foto_2', 'uploaded_at', 'uploaded_via',
+        'status', 'skhpp_id', 'created_by',
+    ];
+
+    protected $hidden = ['token', 'token_hash'];
+
+    protected $casts = [
+        'is_pernikahan' => 'boolean',
+        'pengantar_tanggal' => 'date',
+        'expires_at' => 'datetime',
+        'uploaded_at' => 'datetime',
+        'token' => 'encrypted',
+    ];
+
+    /** Buat link baru (link lama otomatis tidak berlaku); kembalikan URL absolut. */
+    public function issueLink(): string
+    {
+        $token = Str::random(40);
+        $this->forceFill([
+            'token_hash' => hash('sha256', $token),
+            'token' => $token,
+            'expires_at' => now()->addHours(self::MASA_LINK_JAM),
+        ])->save();
+
+        return route('foto-skhpp.show', $token);
+    }
+
+    public static function findOpenByToken(string $token): ?self
+    {
+        $r = static::where('token_hash', hash('sha256', $token))->first();
+        return $r && $r->linkTerbuka() ? $r : null;
+    }
+
+    public function linkTerbuka(): bool
+    {
+        return $this->token_hash !== null
+            && $this->expires_at !== null && $this->expires_at->isFuture()
+            && in_array($this->status, self::STATUS_TERBUKA, true);
+    }
+
+    public function link(): ?string
+    {
+        return $this->linkTerbuka() && $this->token ? route('foto-skhpp.show', $this->token) : null;
+    }
+
+    public function consumeLink(): void
+    {
+        $this->forceFill(['token_hash' => null, 'token' => null, 'expires_at' => null])->save();
+    }
+
+    /** @return array{foto_1: string, foto_2: ?string} */
+    public function labelFoto(): array
+    {
+        return $this->is_pernikahan
+            ? ['foto_1' => 'Foto Calon Suami', 'foto_2' => 'Foto Calon Istri']
+            : ['foto_1' => 'Foto Utama Personel', 'foto_2' => null];
+    }
+
+    public function toPetugasArray(): array
+    {
+        $url = fn (?string $p) => $p ? Storage::disk('public')->url($p) : null;
+
+        return [
+            'id' => $this->id,
+            'nama' => $this->nama,
+            'pengantar_dari' => $this->pengantar_dari,
+            'pengantar_nomor' => $this->pengantar_nomor,
+            'pengantar_tanggal' => $this->pengantar_tanggal?->format('Y-m-d'),
+            'kegiatan' => $this->kegiatan,
+            'is_pernikahan' => $this->is_pernikahan,
+            'status' => $this->status,
+            'link' => $this->link(),
+            'expires_at' => $this->expires_at?->toIso8601String(),
+            'link_kedaluwarsa' => $this->status === 'menunggu_foto' && !$this->linkTerbuka(),
+            'foto_1_url' => $url($this->foto_1),
+            'foto_2_url' => $url($this->foto_2),
+            'label_foto' => $this->labelFoto(),
+            'uploaded_via' => $this->uploaded_via,
+            'uploaded_at' => $this->uploaded_at?->toIso8601String(),
+        ];
+    }
+}

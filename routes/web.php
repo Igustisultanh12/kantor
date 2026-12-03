@@ -613,6 +613,9 @@ Route::get('/verify-signature/{code}', [DocVerificationController::class, 'verif
 Route::get('/verify/{code}', [DocVerificationController::class, 'verifyGeneral'])->name('general.verify');
 // Jalur Verifikasi Publik QR Code Scan TTD Komandan SKHPP
 Route::get('/verify-skhpp/{code}', [SkhppController::class, 'verify'])->name('skhpp.verify');
+// Unggah pas foto SKHPP oleh pemohon lewat QR/link sekali pakai (tanpa login)
+Route::get('/foto-skhpp/{token}', [\App\Http\Controllers\SkhppFotoPemohonController::class, 'show'])->name('foto-skhpp.show');
+Route::post('/foto-skhpp/{token}', [\App\Http\Controllers\SkhppFotoPemohonController::class, 'store'])->middleware('throttle:20,1')->name('foto-skhpp.store');
 
 // =====================================================================
 // SULTAN CONFIG: GATEWAY OPEN API PENERIMA BERKAS FISIK LINTAS VPS (BEARER TOKEN)

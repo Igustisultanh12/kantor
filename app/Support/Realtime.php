@@ -22,7 +22,7 @@ class Realtime
     public const MODULES = [
         'Letter' => 'letters', 'LetterLog' => 'letters', 'LetterCategory' => 'letters', 'LetterSubCategory' => 'letters',
         'Category' => 'letters', 'SubCategory' => 'letters',
-        'Skhpp' => 'skhpp', 'SkhppMember' => 'skhpp',
+        'Skhpp' => 'skhpp', 'SkhppMember' => 'skhpp', 'SkhppPhotoRequest' => 'skhpp',
         'SignatureRequest' => 'signature', 'StampLog' => 'signature',
         'Attendance' => 'attendance',
         'SpJaga' => 'duty', 'SpJagaAnggota' => 'duty', 'SpJagaPerwira' => 'duty',
