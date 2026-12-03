@@ -576,6 +576,12 @@ Route::middleware('auth')->group(function () {
     // =====================================================================
     Route::get('/skhpp', [SkhppController::class, 'index'])->name('skhpp.index');
     Route::get('/skhpp/create', [SkhppController::class, 'create'])->name('skhpp.create');
+    // Permintaan pas foto: pemohon mengunggah lewat QR/link sekali pakai, atau petugas mengunggah sendiri
+    Route::post('/skhpp/permintaan-foto', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'store'])->name('skhpp.photo-requests.store');
+    Route::get('/skhpp/permintaan-foto/{photoRequest}', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'show'])->name('skhpp.photo-requests.show');
+    Route::post('/skhpp/permintaan-foto/{photoRequest}/link-baru', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'relink'])->name('skhpp.photo-requests.relink');
+    Route::post('/skhpp/permintaan-foto/{photoRequest}/foto', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'upload'])->name('skhpp.photo-requests.upload');
+    Route::delete('/skhpp/permintaan-foto/{photoRequest}', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'destroy'])->name('skhpp.photo-requests.destroy');
     Route::post('/skhpp', [SkhppController::class, 'store'])->name('skhpp.store');
     Route::get('/skhpp/{id}', [SkhppController::class, 'show'])->name('skhpp.show');
     Route::get('/skhpp/{id}/export-pdf', [SkhppController::class, 'exportPdf'])->name('skhpp.export-pdf');

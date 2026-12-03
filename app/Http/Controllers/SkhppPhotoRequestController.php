@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\SkhppPhotoRequest;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+
+/** Petugas SKHPP: permintaan pas foto yang diunggah pemohon lewat QR/link sekali pakai. */
+class SkhppPhotoRequestController extends Controller
+{
+    public const ATURAN_FOTO = 'image|mimes:jpeg,jpg,png|max:10240';
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'nama' => 'required|string|max:255',
+            'pengantar_dari' => 'required|string|max:255',
+            'pengantar_nomor' => 'required|string|max:255',
+            'pengantar_tanggal' => 'required|date',
+            'kegiatan' => 'required|string|max:255',
+            'is_pernikahan' => 'required|boolean',
+        ]);
+
+        $r = SkhppPhotoRequest::create([...$data, 'status' => 'menunggu_foto', 'created_by' => $request->user()->id]);
+        $r->issueLink();
+
+        return response()->json($r->fresh()->toPetugasArray());
+    }
+
+    public function show(SkhppPhotoRequest $photoRequest): JsonResponse
+    {
+        return response()->json($photoRequest->toPetugasArray());
+    }
+
+    public function relink(SkhppPhotoRequest $photoRequest): JsonResponse
+    {
+        $this->pastikanTerbuka($photoRequest);
+        $photoRequest->issueLink();
+
+        return response()->json($photoRequest->fresh()->toPetugasArray());
+    }
+
+    /** Petugas melewati QR dan mengunggah foto sendiri. */
+    public function upload(Request $request, SkhppPhotoRequest $photoRequest): JsonResponse
+    {
+        $this->pastikanTerbuka($photoRequest);
+        $request->validate([
+            'foto_1' => 'required|' . self::ATURAN_FOTO,
+            'foto_2' => ($photoRequest->is_pernikahan ? 'required|' : 'nullable|') . self::ATURAN_FOTO,
+        ]);
+
+        self::simpanFoto($photoRequest, $request, 'petugas');
+
+        return response()->json($photoRequest->fresh()->toPetugasArray());
+    }
+
+    public function destroy(SkhppPhotoRequest $photoRequest): JsonResponse
+    {
+        $this->pastikanTerbuka($photoRequest);
+        self::hapusBerkas([$photoRequest->foto_1, $photoRequest->foto_2]);
+        $photoRequest->forceFill(['status' => 'batal', 'foto_1' => null, 'foto_2' => null])->save();
+        $photoRequest->consumeLink();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Simpan foto baru, hapus foto lama, tandai diterima, dan habiskan link. Dipakai juga oleh halaman pemohon. */
+    public static function simpanFoto(SkhppPhotoRequest $r, Request $request, string $via): void
+    {
+        $lama = [$r->foto_1, $r->foto_2];
+        $r->forceFill([
+            'foto_1' => $request->file('foto_1')->store('skhpp_photos', 'public'),
+            'foto_2' => $r->is_pernikahan ? $request->file('foto_2')->store('skhpp_photos', 'public') : null,
+            'uploaded_via' => $via,
+            'uploaded_at' => now(),
+            'status' => 'foto_diterima',
+        ])->save();
+        $r->consumeLink();
+        self::hapusBerkas($lama);
+    }
+
+    private static function hapusBerkas(array $paths): void
+    {
+        foreach (array_filter($paths) as $p) {
+            Storage::disk('public')->delete($p);
+        }
+    }
+
+    private function pastikanTerbuka(SkhppPhotoRequest $r): void
+    {
+        abort_unless(in_array($r->status, SkhppPhotoRequest::STATUS_TERBUKA, true), 422, 'Permintaan foto ini sudah selesai atau dibatalkan.');
+    }
+}

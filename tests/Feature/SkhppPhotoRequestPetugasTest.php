@@ -1,0 +1,135 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\SkhppPhotoRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Feature\Security\SecuritySchema;
+use Tests\TestCase;
+
+/** Petugas: buat permintaan foto, status, link baru, unggah foto sendiri, batalkan. */
+class SkhppPhotoRequestPetugasTest extends TestCase
+{
+    use SecuritySchema;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('public');
+        (require database_path('migrations/2026_08_05_130000_create_skhpps_and_skhpp_members_tables.php'))->up();
+        (require database_path('migrations/2026_11_16_100000_add_form_fields_to_skhpps_table.php'))->up();
+        (require database_path('migrations/2026_11_16_170000_add_manual_signature_to_skhpps_table.php'))->up();
+        (require database_path('migrations/2026_11_18_120000_add_lampiran_title_fields_to_skhpps_table.php'))->up();
+        (require database_path('migrations/2026_11_25_100000_add_mitra_pks_to_skhpps_table.php'))->up();
+        (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
+    }
+
+    private function isian(array $over = []): array
+    {
+        return array_merge([
+            'nama' => 'Ketut Uji', 'pengantar_dari' => 'Dandenma', 'pengantar_nomor' => 'B/12/XI/2026',
+            'pengantar_tanggal' => '2026-11-30', 'kegiatan' => 'Seleksi Diktukpa', 'is_pernikahan' => false,
+        ], $over);
+    }
+
+    private function buat(array $over = []): SkhppPhotoRequest
+    {
+        $id = $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', $this->isian($over))->assertOk()->json('id');
+        return SkhppPhotoRequest::findOrFail($id);
+    }
+
+    private function token(string $link): string
+    {
+        return substr($link, strrpos($link, '/') + 1);
+    }
+
+    public function test_staff_creates_request_and_gets_link(): void
+    {
+        $user = $this->makeUser();
+        $res = $this->actingAs($user)->postJson('/skhpp/permintaan-foto', $this->isian())->assertOk();
+
+        $res->assertJsonPath('status', 'menunggu_foto')->assertJsonPath('nama', 'Ketut Uji');
+        $this->assertStringContainsString('/foto-skhpp/', $res->json('link'));
+        $this->assertDatabaseHas('skhpp_photo_requests', ['nama' => 'Ketut Uji', 'created_by' => $user->id]);
+    }
+
+    public function test_create_requires_the_five_fields(): void
+    {
+        $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['nama', 'pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan', 'is_pernikahan']);
+    }
+
+    public function test_guest_cannot_create_request(): void
+    {
+        $this->post('/skhpp/permintaan-foto', $this->isian())->assertRedirect();
+        $this->assertDatabaseCount('skhpp_photo_requests', 0);
+    }
+
+    public function test_show_returns_status(): void
+    {
+        $r = $this->buat();
+        $this->getJson("/skhpp/permintaan-foto/{$r->id}")->assertOk()->assertJsonPath('id', $r->id)->assertJsonPath('status', 'menunggu_foto');
+    }
+
+    public function test_relink_invalidates_old_link(): void
+    {
+        $r = $this->buat();
+        $lama = $this->token($r->link());
+
+        $baru = $this->postJson("/skhpp/permintaan-foto/{$r->id}/link-baru")->assertOk()->json('link');
+
+        $this->assertNull(SkhppPhotoRequest::findOpenByToken($lama));
+        $this->assertSame($r->id, SkhppPhotoRequest::findOpenByToken($this->token($baru))?->id);
+    }
+
+    public function test_staff_upload_replaces_photos_and_closes_link(): void
+    {
+        $r = $this->buat();
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('status', 'foto_diterima')->assertJsonPath('uploaded_via', 'petugas')->assertJsonPath('link', null);
+        $pertama = $r->fresh()->foto_1;
+        Storage::disk('public')->assertExists($pertama);
+        $this->assertStringStartsWith('skhpp_photos/', $pertama);
+
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('b.jpg', 30, 40)], ['Accept' => 'application/json'])->assertOk();
+        Storage::disk('public')->assertMissing($pertama);
+        Storage::disk('public')->assertExists($r->fresh()->foto_1);
+    }
+
+    public function test_wedding_staff_upload_needs_both_photos(): void
+    {
+        $r = $this->buat(['is_pernikahan' => true]);
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json'])
+            ->assertStatus(422)->assertJsonValidationErrors(['foto_2']);
+    }
+
+    public function test_cancel_deletes_photos(): void
+    {
+        $r = $this->buat();
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json']);
+        $foto = $r->fresh()->foto_1;
+
+        $this->deleteJson("/skhpp/permintaan-foto/{$r->id}")->assertOk();
+        $this->assertSame('batal', $r->fresh()->status);
+        Storage::disk('public')->assertMissing($foto);
+
+        $selesai = $this->buat();
+        $selesai->update(['status' => 'selesai']);
+        $this->deleteJson("/skhpp/permintaan-foto/{$selesai->id}")->assertStatus(422);
+        $this->postJson("/skhpp/permintaan-foto/{$selesai->id}/link-baru")->assertStatus(422);
+    }
+
+    public function test_index_lists_open_requests(): void
+    {
+        $buka = $this->buat(['nama' => 'Terbuka']);
+        $this->buat(['nama' => 'Dibatalkan'])->update(['status' => 'batal']);
+        $this->buat(['nama' => 'Selesai'])->update(['status' => 'selesai']);
+
+        $this->get('/skhpp')->assertInertia(fn (Assert $p) => $p
+            ->has('permintaanFoto', 1)
+            ->where('permintaanFoto.0.id', $buka->id));
+    }
+}

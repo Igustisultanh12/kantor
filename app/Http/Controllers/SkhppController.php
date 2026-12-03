@@ -59,7 +59,10 @@ class SkhppController extends Controller
 
         return Inertia::render('Skhpp/Index', [
             'skhpps' => $skhpps,
-            'filters' => $request->only(['search', 'status', 'kategori'])
+            'filters' => $request->only(['search', 'status', 'kategori']),
+            // Permintaan pas foto yang belum dilanjutkan menjadi SKHPP
+            'permintaanFoto' => \App\Models\SkhppPhotoRequest::whereIn('status', \App\Models\SkhppPhotoRequest::STATUS_TERBUKA)
+                ->latest('id')->get()->map->toPetugasArray()->values(),
         ]);
     }
 
