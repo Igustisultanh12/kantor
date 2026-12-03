@@ -74,8 +74,16 @@ melengkapi sisanya.
 - Di halaman **SKHPP** (Index): tombol **"SKHPP Baru (foto dari pemohon)"** dan panel
   **"Menunggu Foto Pemohon"** (permintaan berstatus `menunggu_foto`/`foto_diterima`, milik semua petugas SKHPP).
 - Membuat permintaan → jendela berisi **QR** (pakai `qrcode.vue` yang sudah ada), link, tombol
-  **Salin link**. Status di panel diperbarui otomatis (polling ringan) sehingga petugas melihat
-  saat foto masuk, lengkap dengan pratinjau foto.
+  **Salin link**.
+- **Realtime tanpa refresh** memakai sistem realtime yang sudah ada (Reverb, `App\Events\DataChanged`,
+  `resources/js/Utils/realtime.js`): saat foto pemohon tersimpan, server memancarkan
+  `DataChanged(['skhpp'])`; halaman SKHPP sudah mendengarkan modul `skhpp` dan memuat ulang datanya
+  sendiri, sehingga panel langsung menampilkan foto.
+- Catatan: `realtime.js` menunda muat ulang selama ada dialog terbuka. Jadi jendela QR mendengarkan
+  event `sinden:realtime` sendiri dan mengambil status permintaannya, lalu berganti ke tampilan
+  "Foto diterima" + pratinjau seketika, tanpa menunggu jendela ditutup.
+- Cadangan bila sambungan realtime tidak aktif (mis. Reverb mati): jendela QR/panel mengecek status
+  tiap ~10 detik selama masih ada permintaan yang menunggu foto.
 - Aksi per permintaan: **Tampilkan QR**, **Buat link baru**, **Unggah foto sendiri**,
   **Lanjutkan ke SKHPP**, **Batalkan** (hapus foto yang sudah masuk).
 - **Lanjutkan ke SKHPP** = `/skhpp/create?permintaan={id}`: form SKHPP biasa dengan nama, 3 isian
