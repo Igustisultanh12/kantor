@@ -25,6 +25,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         (require database_path('migrations/2026_11_25_100000_add_mitra_pks_to_skhpps_table.php'))->up();
         (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_04_100000_add_token_hash_lama_to_skhpp_photo_requests_table.php'))->up();
+        (require database_path('migrations/2026_12_04_110000_make_letter_details_nullable_on_skhpp_photo_requests_table.php'))->up();
         \Illuminate\Support\Facades\Schema::create('categories', function (\Illuminate\Database\Schema\Blueprint $t) {
             $t->id(); $t->string('name'); $t->string('code'); $t->integer('start_number')->default(1); $t->boolean('is_telegram')->default(false); $t->timestamps();
         });
@@ -89,11 +90,21 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->assertDatabaseHas('skhpp_photo_requests', ['nama' => 'Ketut Uji', 'created_by' => $user->id]);
     }
 
-    public function test_create_requires_the_five_fields(): void
+    public function test_create_requires_only_name_format_and_wedding_flag(): void
     {
         $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', [])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['nama', 'pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan', 'is_pernikahan']);
+            ->assertJsonValidationErrors(['nama', 'is_pernikahan', 'format'])
+            ->assertJsonMissingValidationErrors(['pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan']);
+    }
+
+    public function test_letter_details_can_be_left_empty_for_staff_to_fill_later(): void
+    {
+        $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', [
+            'nama' => 'Regina Uji', 'is_pernikahan' => true, 'format' => 'dinas',
+            'pengantar_dari' => '', 'pengantar_nomor' => '', 'pengantar_tanggal' => '', 'kegiatan' => '',
+        ])->assertOk()
+            ->assertJsonPath('pengantar_dari', null)->assertJsonPath('pengantar_tanggal', null)->assertJsonPath('kegiatan', null);
     }
 
     public function test_guest_cannot_create_request(): void

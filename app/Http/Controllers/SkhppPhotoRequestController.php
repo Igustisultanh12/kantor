@@ -17,10 +17,11 @@ class SkhppPhotoRequestController extends Controller
     {
         $data = $request->validate([
             'nama' => 'required|string|max:255',
-            'pengantar_dari' => 'required|string|max:255',
-            'pengantar_nomor' => 'required|string|max:255',
-            'pengantar_tanggal' => 'required|date',
-            'kegiatan' => 'required|string|max:255',
+            // Data surat boleh kosong: diisi petugas nanti di form SKHPP.
+            'pengantar_dari' => 'nullable|string|max:255',
+            'pengantar_nomor' => 'nullable|string|max:255',
+            'pengantar_tanggal' => 'nullable|date',
+            'kegiatan' => 'nullable|string|max:255',
             'is_pernikahan' => 'required|boolean',
             'format' => 'required|in:dinas,perusahaan',
             // Jenis Surat harus milik kategori Agenda Surat format terpilih (SKHPP-D / SKHPP-P).

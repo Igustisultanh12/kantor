@@ -200,7 +200,7 @@ const adaItem = computed(() => props.items.length > 0);
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                         <p class="text-sm font-extrabold text-slate-900 truncate">{{ item.nama }}</p>
-                        <p class="text-[11px] text-slate-500 truncate">{{ item.pengantar_dari }} · {{ item.pengantar_nomor }}</p>
+                        <p class="text-[11px] text-slate-500 truncate">{{ [item.pengantar_dari, item.pengantar_nomor].filter(Boolean).join(' · ') || 'Data surat belum diisi' }}</p>
                     </div>
                     <span class="shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-black uppercase" :class="warnaStatus(item)">{{ labelStatus(item) }}</span>
                 </div>
@@ -247,26 +247,27 @@ const adaItem = computed(() => props.items.length > 0);
                     <input id="pf-nama" v-model="formBaru.nama" type="text" required :class="masukan" />
                     <p v-if="errorsBaru.nama" class="mt-1 text-xs text-rose-600">{{ errorsBaru.nama[0] }}</p>
                 </div>
+                <p class="text-[11px] text-slate-500">Data surat di bawah boleh dikosongkan dan diisi petugas nanti di form SKHPP.</p>
                 <div>
                     <label for="pf-dari" :class="labelKecil">Surat dari</label>
-                    <input id="pf-dari" v-model="formBaru.pengantar_dari" type="text" required placeholder="Contoh: Dandenma Kodaeral V" :class="masukan" />
+                    <input id="pf-dari" v-model="formBaru.pengantar_dari" type="text" placeholder="Contoh: Dandenma Kodaeral V" :class="masukan" />
                     <p v-if="errorsBaru.pengantar_dari" class="mt-1 text-xs text-rose-600">{{ errorsBaru.pengantar_dari[0] }}</p>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label for="pf-nomor" :class="labelKecil">Nomor surat</label>
-                        <input id="pf-nomor" v-model="formBaru.pengantar_nomor" type="text" required :class="masukan" />
+                        <input id="pf-nomor" v-model="formBaru.pengantar_nomor" type="text" :class="masukan" />
                         <p v-if="errorsBaru.pengantar_nomor" class="mt-1 text-xs text-rose-600">{{ errorsBaru.pengantar_nomor[0] }}</p>
                     </div>
                     <div>
                         <label for="pf-tanggal" :class="labelKecil">Tanggal surat</label>
-                        <input id="pf-tanggal" v-model="formBaru.pengantar_tanggal" type="date" required :class="masukan" />
+                        <input id="pf-tanggal" v-model="formBaru.pengantar_tanggal" type="date" :class="masukan" />
                         <p v-if="errorsBaru.pengantar_tanggal" class="mt-1 text-xs text-rose-600">{{ errorsBaru.pengantar_tanggal[0] }}</p>
                     </div>
                 </div>
                 <div>
                     <label for="pf-kegiatan" :class="labelKecil">Peruntukan (kegiatan)</label>
-                    <input id="pf-kegiatan" v-model="formBaru.kegiatan" type="text" required placeholder="Contoh: Seleksi Diktukpa LVI/56 TA. 2026" :class="masukan" />
+                    <input id="pf-kegiatan" v-model="formBaru.kegiatan" type="text" placeholder="Contoh: Seleksi Diktukpa LVI/56 TA. 2026" :class="masukan" />
                     <p v-if="errorsBaru.kegiatan" class="mt-1 text-xs text-rose-600">{{ errorsBaru.kegiatan[0] }}</p>
                 </div>
                 <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">

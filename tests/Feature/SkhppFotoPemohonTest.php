@@ -20,6 +20,7 @@ class SkhppFotoPemohonTest extends TestCase
         Storage::fake('public');
         (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_04_100000_add_token_hash_lama_to_skhpp_photo_requests_table.php'))->up();
+        (require database_path('migrations/2026_12_04_110000_make_letter_details_nullable_on_skhpp_photo_requests_table.php'))->up();
     }
 
     /** @return array{0: SkhppPhotoRequest, 1: string} */
