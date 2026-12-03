@@ -9,10 +9,13 @@ const props = defineProps({
     skhpp: { type: Object, default: null },
     // { dinas: { kode, nama, jenis: [{id, name}] }, perusahaan: {...} } — kategori & jenis surat di Agenda Surat
     agendaSurat: { type: Object, default: () => ({}) },
+    // "Lanjutkan ke SKHPP" dari permintaan foto: isian singkat & foto pemohon (lihat SkhppPhotoRequest::toPetugasArray)
+    permintaan: { type: Object, default: null },
 });
 
 const isEdit = computed(() => !!props.skhpp);
-const s = props.skhpp || {};
+const p = props.permintaan;
+const s = props.skhpp || (p ? { nama: p.nama, is_pernikahan: p.is_pernikahan, kegiatan: p.kegiatan } : {});
 
 const form = useForm({
     kategori_personel: s.kategori_personel || 'militer',
@@ -40,6 +43,7 @@ const form = useForm({
     peruntukan: s.peruntukan || '',
     foto_1: null,
     foto_2: null,
+    photo_request_id: p?.id ?? null,
 });
 
 // Jenis SKHPP hanya dua format: Dinas (SKHPP-D) dan Mitra Kerja (SKHPP-P).
@@ -79,13 +83,15 @@ const uraiPengantar = (teksLama) => {
     if (bulan < 0) return { dari: '', nomor: '', tanggal: '' };
     return { dari: m[1], nomor: m[2], tanggal: `${m[5]}-${String(bulan + 1).padStart(2, '0')}-${m[3].padStart(2, '0')}` };
 };
-const pengantar = reactive(uraiPengantar(s.surat_pengantar));
+const pengantar = reactive(p
+    ? { dari: p.pengantar_dari || '', nomor: p.pengantar_nomor || '', tanggal: p.pengantar_tanggal || '' }
+    : uraiPengantar(s.surat_pengantar));
 // Data lama yang kalimatnya tidak berpola "Surat … No. … tanggal …" dibiarkan apa adanya sampai ketiga isian diisi.
 const pengantarLama = pengantar.dari ? '' : (s.surat_pengantar || '');
 
 // Draf otomatis: isian disimpan di browser (per pengguna, per SKHPP) supaya tidak hilang saat halaman ter-refresh.
 // Pas foto tidak ikut (berkas tidak bisa disimpan di localStorage). Draf kedaluwarsa setelah 3 hari dan dihapus saat terkirim.
-const kunciDraf = `skhpp-draf:${usePage().props.auth?.user?.id ?? 'tamu'}:${props.skhpp?.id ?? 'baru'}`;
+const kunciDraf = `skhpp-draf:${usePage().props.auth?.user?.id ?? 'tamu'}:${props.skhpp?.id ?? (p ? `baru-p${p.id}` : 'baru')}`;
 const MASA_DRAF = 3 * 24 * 60 * 60 * 1000;
 const KOLOM_DRAF = Object.keys(form.data()).filter((k) => !k.startsWith('foto_'));
 const isiDraf = () => ({
@@ -168,8 +174,11 @@ const peruntukanLama = form.kegiatan ? '' : (s.peruntukan || '');
 const teksPeruntukan = computed(() => peruntukanDariKegiatan(form.kegiatan) || peruntukanLama);
 
 // Foto
-const preview1 = ref(s.foto_1 ? '/storage/' + s.foto_1 : null);
-const preview2 = ref(s.foto_2 ? '/storage/' + s.foto_2 : null);
+const preview1 = ref(s.foto_1 ? '/storage/' + s.foto_1 : (p?.foto_1_url || null));
+const preview2 = ref(s.foto_2 ? '/storage/' + s.foto_2 : (p?.foto_2_url || null));
+// Foto dari permintaan sudah ada: input foto tidak wajib (boleh diganti).
+const fotoWajib1 = computed(() => !isEdit.value && !p?.foto_1_url);
+const fotoWajib2 = computed(() => !isEdit.value && !p?.foto_2_url);
 const pilihFoto = (e, kolom, preview) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -514,16 +523,17 @@ const input = 'w-full text-xs font-semibold px-4 py-2.5 rounded-xl border-slate-
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                    <label for="skhpp-foto1" :class="label" class="!mb-2">{{ form.is_pernikahan ? 'Foto 1: Calon Suami' : 'Pas Foto Personel (3x4)' }}{{ isEdit ? '' : ' *' }}</label>
-                    <input id="skhpp-foto1" type="file" @change="pilihFoto($event, 'foto_1', preview1)" accept="image/jpeg,image/png" :required="!isEdit"
+                    <label for="skhpp-foto1" :class="label" class="!mb-2">{{ form.is_pernikahan ? 'Foto 1: Calon Suami' : 'Pas Foto Personel (3x4)' }}{{ fotoWajib1 ? ' *' : '' }}</label>
+                    <p v-if="p?.foto_1_url && !form.foto_1" class="mb-2 text-[11px] text-emerald-700 font-semibold">Foto dari {{ p.uploaded_via === 'petugas' ? 'petugas' : 'pemohon' }} sudah ada. Pilih berkas hanya bila ingin mengganti.</p>
+                    <input id="skhpp-foto1" type="file" @change="pilihFoto($event, 'foto_1', preview1)" accept="image/jpeg,image/png" :required="fotoWajib1"
                         class="block w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100" />
                     <p v-if="form.errors.foto_1" class="mt-1 text-xs text-rose-600 font-medium">{{ form.errors.foto_1 }}</p>
                     <img v-if="preview1" :src="preview1" alt="Pratinjau foto 1" class="mt-3 w-32 h-40 object-cover rounded-xl border border-slate-200 shadow-md" />
                 </div>
 
                 <div v-if="form.is_pernikahan">
-                    <label for="skhpp-foto2" :class="label" class="!mb-2">Foto 2: Calon Istri{{ isEdit ? '' : ' *' }}</label>
-                    <input id="skhpp-foto2" type="file" @change="pilihFoto($event, 'foto_2', preview2)" accept="image/jpeg,image/png" :required="!isEdit"
+                    <label for="skhpp-foto2" :class="label" class="!mb-2">Foto 2: Calon Istri{{ fotoWajib2 ? ' *' : '' }}</label>
+                    <input id="skhpp-foto2" type="file" @change="pilihFoto($event, 'foto_2', preview2)" accept="image/jpeg,image/png" :required="fotoWajib2"
                         class="block w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100" />
                     <p v-if="form.errors.foto_2" class="mt-1 text-xs text-rose-600 font-medium">{{ form.errors.foto_2 }}</p>
                     <img v-if="preview2" :src="preview2" alt="Pratinjau foto 2" class="mt-3 w-32 h-40 object-cover rounded-xl border border-slate-200 shadow-md" />

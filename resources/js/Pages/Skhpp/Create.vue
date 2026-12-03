@@ -5,6 +5,7 @@ import SkhppForm from './Partials/SkhppForm.vue';
 
 defineProps({
     agendaSurat: Object,
+    permintaanFoto: { type: Object, default: null },
 });
 </script>
 
@@ -30,7 +31,7 @@ defineProps({
                 </Link>
             </div>
 
-            <SkhppForm :agenda-surat="agendaSurat" />
+            <SkhppForm :agenda-surat="agendaSurat" :permintaan="permintaanFoto" />
         </div>
     </AuthenticatedLayout>
 </template>

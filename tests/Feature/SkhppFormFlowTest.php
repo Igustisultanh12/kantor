@@ -26,6 +26,7 @@ class SkhppFormFlowTest extends TestCase
         (require database_path('migrations/2026_11_16_170000_add_manual_signature_to_skhpps_table.php'))->up();
         (require database_path('migrations/2026_11_18_120000_add_lampiran_title_fields_to_skhpps_table.php'))->up();
         (require database_path('migrations/2026_11_25_100000_add_mitra_pks_to_skhpps_table.php'))->up();
+        (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
         Schema::create('categories', function (Blueprint $t) {
             $t->id(); $t->string('name'); $t->string('code'); $t->integer('start_number')->default(1); $t->boolean('is_telegram')->default(false); $t->timestamps();
         });
@@ -54,6 +55,73 @@ class SkhppFormFlowTest extends TestCase
             'jenis_kelamin' => 'Laki-laki', 'agama' => 'Hindu', 'alamat' => 'Jl. Uji', 'peruntukan' => 'uji',
             'foto_1' => UploadedFile::fake()->image('foto.jpg', 30, 40),
         ], $over);
+    }
+
+    private function permintaanFoto(array $over = []): \App\Models\SkhppPhotoRequest
+    {
+        return \App\Models\SkhppPhotoRequest::create(array_merge([
+            'nama' => 'Ketut Uji', 'pengantar_dari' => 'Dandenma', 'pengantar_nomor' => 'B/12/XI/2026',
+            'pengantar_tanggal' => '2026-11-30', 'kegiatan' => 'Seleksi Diktukpa', 'is_pernikahan' => false,
+            'status' => 'foto_diterima', 'foto_1' => 'skhpp_photos/a.jpg', 'created_by' => 1,
+        ], $over));
+    }
+
+    public function test_store_uses_photo_from_request_and_closes_it(): void
+    {
+        $r = $this->permintaanFoto();
+        $payload = $this->payload(['photo_request_id' => $r->id]);
+        unset($payload['foto_1']);
+
+        $this->actingAs($this->makeUser())->post('/skhpp', $payload)->assertSessionHasNoErrors()->assertRedirect();
+
+        $skhpp = Skhpp::firstOrFail();
+        $this->assertSame('skhpp_photos/a.jpg', $skhpp->foto_1);
+        $r->refresh();
+        $this->assertSame('selesai', $r->status);
+        $this->assertSame($skhpp->id, (int) $r->skhpp_id);
+    }
+
+    public function test_request_cannot_become_two_skhpps(): void
+    {
+        $r = $this->permintaanFoto();
+        $payload = $this->payload(['photo_request_id' => $r->id]);
+        unset($payload['foto_1']);
+        $user = $this->makeUser();
+
+        $this->actingAs($user)->post('/skhpp', $payload)->assertSessionHasNoErrors();
+        $this->actingAs($user)->post('/skhpp', $payload)->assertSessionHasErrors('photo_request_id');
+
+        $this->assertSame(1, Skhpp::count());
+    }
+
+    public function test_store_without_photo_and_without_request_photo_still_fails(): void
+    {
+        $r = $this->permintaanFoto(['status' => 'menunggu_foto', 'foto_1' => null]);
+        $payload = $this->payload(['photo_request_id' => $r->id]);
+        unset($payload['foto_1']);
+
+        $this->actingAs($this->makeUser())->post('/skhpp', $payload)->assertSessionHasErrors('foto_1');
+        $this->assertSame(0, Skhpp::count());
+    }
+
+    public function test_wedding_request_photos_fill_both_slots(): void
+    {
+        $r = $this->permintaanFoto(['is_pernikahan' => true, 'foto_2' => 'skhpp_photos/b.jpg']);
+        $payload = $this->payload(['photo_request_id' => $r->id, 'is_pernikahan' => true]);
+        unset($payload['foto_1']);
+
+        $this->actingAs($this->makeUser())->post('/skhpp', $payload)->assertSessionHasNoErrors();
+        $this->assertSame('skhpp_photos/b.jpg', Skhpp::firstOrFail()->foto_2);
+    }
+
+    public function test_create_prefills_from_request(): void
+    {
+        $r = $this->permintaanFoto();
+        $this->actingAs($this->makeUser())->get("/skhpp/create?permintaan={$r->id}")
+            ->assertInertia(fn ($p) => $p->where('permintaanFoto.nama', 'Ketut Uji')->where('permintaanFoto.id', $r->id));
+
+        $r->update(['status' => 'selesai']);
+        $this->get("/skhpp/create?permintaan={$r->id}")->assertInertia(fn ($p) => $p->where('permintaanFoto', null));
     }
 
     public function test_manual_number_followers_and_letter_type_flow_through_approval(): void

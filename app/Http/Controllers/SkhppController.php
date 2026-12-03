@@ -69,9 +69,18 @@ class SkhppController extends Controller
     /**
      * Halaman Form Pembuatan SKHPP Baru (Operator Input)
      */
-    public function create()
+    public function create(Request $request)
     {
-        return Inertia::render('Skhpp/Create', ['agendaSurat' => $this->agendaSurat()]);
+        // "Lanjutkan ke SKHPP" dari permintaan foto: isian singkat & foto pemohon sudah terisi.
+        $permintaan = $request->filled('permintaan')
+            ? \App\Models\SkhppPhotoRequest::whereKey((int) $request->permintaan)
+                ->whereIn('status', \App\Models\SkhppPhotoRequest::STATUS_TERBUKA)->first()
+            : null;
+
+        return Inertia::render('Skhpp/Create', [
+            'agendaSurat' => $this->agendaSurat(),
+            'permintaanFoto' => $permintaan?->toPetugasArray(),
+        ]);
     }
 
     /**
@@ -128,7 +137,19 @@ class SkhppController extends Controller
      */
     public function store(Request $request)
     {
+        // Foto boleh berasal dari permintaan foto (diunggah pemohon lewat QR atau oleh petugas).
+        $permintaan = $request->filled('photo_request_id')
+            ? \App\Models\SkhppPhotoRequest::find((int) $request->photo_request_id)
+            : null;
+        $adaFoto1 = (bool) $permintaan?->foto_1;
+        $adaFoto2 = (bool) $permintaan?->foto_2;
+
         $request->validate([
+            'photo_request_id' => ['nullable', 'integer', function ($attr, $value, $fail) use ($permintaan) {
+                if (!$permintaan || !in_array($permintaan->status, \App\Models\SkhppPhotoRequest::STATUS_TERBUKA, true)) {
+                    $fail('Permintaan foto ini sudah dipakai atau dibatalkan.');
+                }
+            }],
             'kategori_personel' => 'required|in:militer,sipil_dinas,perusahaan',
             'is_pernikahan' => 'required|boolean',
             'surat_pengantar' => 'required|string',
@@ -147,8 +168,8 @@ class SkhppController extends Controller
             'alamat' => 'required|string',
             'peruntukan' => 'required|string',
             'nomor_tulis_tangan' => 'nullable|boolean',
-            'foto_1' => 'required|image|mimes:jpeg,jpg,png|max:10240',
-            'foto_2' => 'nullable|required_if:is_pernikahan,true|image|mimes:jpeg,jpg,png|max:10240',
+            'foto_1' => [Rule::requiredIf(!$adaFoto1), 'nullable', 'image', 'mimes:jpeg,jpg,png', 'max:10240'],
+            'foto_2' => [Rule::requiredIf(fn () => $request->boolean('is_pernikahan') && !$adaFoto2), 'nullable', 'image', 'mimes:jpeg,jpg,png', 'max:10240'],
             'has_pengikut' => 'boolean',
             // Satuan hanya wajib untuk SKHPP-D berpengikut; judul lampiran SKHPP-P tidak memakainya.
             'satuan' => [Rule::requiredIf(fn () => $request->boolean('has_pengikut') && $request->kategori_personel !== 'perusahaan'), 'nullable', 'string', 'max:150'],
@@ -165,12 +186,28 @@ class SkhppController extends Controller
         // Mitra / PKS hanya berlaku untuk SKHPP-P (perusahaan).
         $mitraPks = $request->kategori_personel === 'perusahaan' && $request->boolean('is_mitra_pks');
 
-        $foto1Path = null;
+        // Kunci permintaan foto: dua kiriman bersamaan tidak boleh menjadi dua SKHPP.
+        if ($permintaan) {
+            $dikunci = \Illuminate\Support\Facades\DB::transaction(function () use ($permintaan) {
+                $baris = \App\Models\SkhppPhotoRequest::whereKey($permintaan->id)->lockForUpdate()->first();
+                if (!$baris || !in_array($baris->status, \App\Models\SkhppPhotoRequest::STATUS_TERBUKA, true)) {
+                    return false;
+                }
+                $baris->forceFill(['status' => 'selesai'])->save();
+                $baris->consumeLink();
+                return true;
+            });
+            if (!$dikunci) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['photo_request_id' => 'Permintaan foto ini sudah dipakai atau dibatalkan.']);
+            }
+        }
+
+        $foto1Path = $permintaan?->foto_1;
         if ($request->hasFile('foto_1')) {
             $foto1Path = $request->file('foto_1')->store('skhpp_photos', 'public');
         }
 
-        $foto2Path = null;
+        $foto2Path = $request->boolean('is_pernikahan') ? $permintaan?->foto_2 : null;
         if ($request->hasFile('foto_2')) {
             $foto2Path = $request->file('foto_2')->store('skhpp_photos', 'public');
         }
@@ -212,6 +249,8 @@ class SkhppController extends Controller
             'operator_nrp_pangkat' => ($user->pangkat ? $user->pangkat . ' ' : '') . ($user->nrp ? 'NRP. ' . $user->nrp : ''),
             'submitted_at' => now(),
         ]);
+
+        $permintaan?->forceFill(['skhpp_id' => $skhpp->id])->save();
 
         // Simpan Anggota Pengikut jika ada
         if ($request->has_pengikut && !empty($request->members)) {
