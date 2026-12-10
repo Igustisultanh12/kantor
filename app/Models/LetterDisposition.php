@@ -22,6 +22,9 @@ class LetterDisposition extends Model
 
     public const URGENSI = ['biasa' => 'Biasa', 'segera' => 'Segera', 'sangat_segera' => 'Sangat segera'];
 
+    /** API Integrasi: perubahan data anak ikut memperbarui updated_at induknya (sinkron incremental). */
+    protected $touches = ['letter'];
+
     protected $fillable = ['letter_id', 'given_by', 'instructions', 'note', 'urgency', 'due_date'];
 
     protected $casts = [

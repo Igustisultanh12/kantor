@@ -46,7 +46,7 @@ class Realtime
     public const IGNORED_TABLES = [
         'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'migrations', 'password_reset_tokens',
         'personal_access_tokens', 'visitor_logs', 'audit_logs', 'activity_logs', 'device_tokens', 'user_devices',
-        'backup_share_access_logs', 'wa_sessions', 'telescope_entries', 'pulse_entries', 'pulse_values', 'pulse_aggregates',
+        'backup_share_access_logs', 'wa_sessions', 'api_clients', 'api_request_logs', 'api_tombstones', 'api_webhook_deliveries', 'telescope_entries', 'pulse_entries', 'pulse_values', 'pulse_aggregates',
     ];
 
     /** Kolom users yang diperbarui tiap login/aktivitas: tidak dianggap perubahan data. */
@@ -97,7 +97,10 @@ class Realtime
         if ($table === 'users' && $head === 'update' && self::onlyNoiseColumns($sql)) {
             return;
         }
-        self::touch(self::moduleForTable($table));
+        $module = self::moduleForTable($table);
+        // Webhook API Integrasi memakai sinyal yang sama, juga saat Reverb belum aktif.
+        ApiWebhooks::touchRealtimeModule($module);
+        self::touch($module);
     }
 
     private static function onlyNoiseColumns(string $sql): bool
@@ -145,6 +148,7 @@ class Realtime
 
     public static function flush(): void
     {
+        ApiWebhooks::flush();
         $modules = array_keys(self::$pending);
         self::$pending = [];
         if ($modules === []) {

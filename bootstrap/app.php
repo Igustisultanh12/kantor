@@ -13,6 +13,10 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         channels: __DIR__.'/../routes/channels.php',
         health: '/up',
+        // API Integrasi untuk aplikasi lain: stateless (tanpa sesi/CSRF), kunci klien API.
+        then: function () {
+            \Illuminate\Support\Facades\Route::middleware('api')->group(base_path('routes/api_v1.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         
@@ -46,6 +50,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'perm'        => \App\Http\Middleware\PermissionMiddleware::class,
             // Autentikasi token Sanctum + permission untuk seluruh /api/mobile/*
             'mobile.auth' => \App\Http\Middleware\MobileApiAuth::class,
+            // Kunci klien API + scope untuk /api/v1/* (API Integrasi aplikasi lain)
+            'api.client'  => \App\Http\Middleware\ApiClientAuth::class,
         ]);
 
         // 3. KONFIGURASI STACK MIDDLEWARE WEB

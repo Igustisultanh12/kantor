@@ -11,6 +11,9 @@ class SkhppMember extends Model
 
     protected $table = 'skhpp_members';
 
+    /** API Integrasi: perubahan data anak ikut memperbarui updated_at induknya (sinkron incremental). */
+    protected $touches = ['skhpp'];
+
     protected $fillable = [
         'skhpp_id',
         'no_urut',

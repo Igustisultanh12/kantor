@@ -994,47 +994,26 @@ class BackupController extends Controller
         $pc = Pc::findOrFail($request->pc_id);
         BackupAccess::authorizeManage(Auth::user(), $pc);
         $uploadedFile = $request->file('file');
-        $fileSize = $uploadedFile->getSize();
         $cleanFileName = $uploadedFile->getClientOriginalName();
 
-        if (($pc->current_usage + $fileSize) > $pc->max_quota) {
-            $msg = 'Penyimpanan Penuh! Kapasitas ' . $this->formatBytes($pc->max_quota) . ' terlampaui.';
-            if ($request->wantsJson() || $request->ajax()) {
-                return response()->json(['status' => 'error', 'message' => $msg], 422);
-            }
-            return back()->with('error', $msg);
-        }
-
-        // VALIDASI KEAMANAN TINGKAT TINGGI: Anti-Malware, Magic Bytes, Double Extension, Anti-Polyglot
+        // Kuota, pemeriksaan keamanan berkas (anti-malware, magic bytes, ekstensi ganda, anti-polyglot),
+        // enkripsi di disk, dan pencatatan kuota: satu sumber aturan dengan API Integrasi.
+        $storage = app(\App\Services\BackupStorageService::class);
         try {
-            $remainingQuota = $pc->max_quota - $pc->current_usage;
-            FileSecurityService::validateFileSafety($uploadedFile->getRealPath(), $cleanFileName, $remainingQuota);
-        } catch (\Exception $e) {
-            Log::warning("Penyusupan berkas diblokir pada PC ID {$pc->id}: " . $e->getMessage());
+            $backup = $storage->storeFile(
+                $pc,
+                $uploadedFile->getRealPath(),
+                $cleanFileName,
+                $storage->resolveParent($pc, $request->parent_id),
+                $uploadedFile->getClientOriginalExtension()
+            );
+        } catch (\App\Services\StorageException $e) {
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
             }
             return back()->with('error', $e->getMessage());
         }
-
-        $uniquePrefix = time() . '_' . substr(uniqid(), -6);
-        $relativeSubPath = 'backups/' . $pc->id . '/' . $uniquePrefix . '_' . $cleanFileName;
-        $destFullPath = FileSecurityService::verifySafeStoragePath($relativeSubPath);
-
-        // Enkripsi berkas fisik pada level penyimpanan disk secara streaming aman
-        FileSecurityService::encryptAndStoreFile($uploadedFile->getRealPath(), $destFullPath, $remainingQuota);
-
-        $backup = Backup::create([
-            'pc_id' => $pc->id,
-            'parent_id' => $request->parent_id, 
-            'file_name' => $cleanFileName,
-            'file_path' => $relativeSubPath,
-            'file_size' => $fileSize,
-            'is_folder' => false,
-            'file_type' => $uploadedFile->getClientOriginalExtension(),
-        ]);
-
-        $pc->increment('current_usage', $fileSize);
+        $pc->refresh();
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
@@ -1080,23 +1059,18 @@ class BackupController extends Controller
         $chunkIndex = (int)$validated['chunk_index'];
         $totalChunks = (int)$validated['total_chunks'];
         $totalFileSize = (int)$validated['file_size'];
-        $cleanFileName = basename($validated['file_name']);
+        $storage = app(\App\Services\BackupStorageService::class);
 
         // 2. Proteksi Path Traversal pada nama berkas
-        if ($cleanFileName !== $validated['file_name'] || str_contains($validated['file_name'], '..') || str_contains($validated['file_name'], "\0")) {
+        $cleanFileName = \App\Services\BackupStorageService::cleanFileName($validated['file_name']);
+        if ($cleanFileName === null) {
             Log::critical("SECURITY ALERT [Path Traversal in Chunk Upload Filename]: {$validated['file_name']}");
             return response()->json(['status' => 'error', 'message' => 'Nama berkas memuat karakter terlarang.'], 422);
         }
 
         // 3. Cek awal ekstensi terlarang pada chunk pertama (hemat bandwidth)
         $ext = strtolower(pathinfo($cleanFileName, PATHINFO_EXTENSION));
-        $blacklistedExtensions = [
-            'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'phps', 'pht',
-            'inc', 'exe', 'bat', 'cmd', 'sh', 'bash', 'zsh', 'vbs', 'vbe', 'js', 'jse', 
-            'wsf', 'wsh', 'scr', 'ps1', 'ps2', 'psc1', 'cgi', 'pl', 'py', 'pyc', 'dll', 
-            'jar', 'so', 'htaccess', 'htpasswd', 'ini', 'conf', 'asp', 'aspx', 'jsp', 'jspx'
-        ];
-        if (in_array($ext, $blacklistedExtensions, true)) {
+        if (\App\Services\BackupStorageService::isBlockedExtension($cleanFileName)) {
             Log::critical("SECURITY ALERT [Blocked Chunk Upload Extension]: {$cleanFileName}");
             return response()->json(['status' => 'error', 'message' => "Ekstensi berkas .{$ext} dilarang keras demi alasan keamanan."], 422);
         }
@@ -1104,30 +1078,20 @@ class BackupController extends Controller
         // 4. Verifikasi Kuota Penyimpanan PC
         $pc = Pc::findOrFail($validated['pc_id']);
         BackupAccess::authorizeManage($user, $pc);
-        if (($pc->current_usage + $totalFileSize) > $pc->max_quota) {
-            $msg = 'Penyimpanan Penuh! Kapasitas ' . $this->formatBytes($pc->max_quota) . ' terlampaui.';
-            return response()->json(['status' => 'error', 'message' => $msg], 422);
+        try {
+            $storage->assertQuota($pc, $totalFileSize);
+            $parent = $storage->resolveParent($pc, $validated['parent_id'] ?? null);
+        } catch (\App\Services\StorageException $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         }
 
         // 5. Direktori Penyimpanan Sementara Kepingan Terisolasi (Non-Publik)
-        $chunkDir = storage_path('app/chunks/' . $user->id . '/' . $uploadId);
-        if (!file_exists($chunkDir)) {
-            @mkdir($chunkDir, 0775, true);
-        }
+        $owner = (string) $user->id;
+        $chunkDir = \App\Services\BackupStorageService::chunkDir($owner, $uploadId);
+        \App\Services\BackupStorageService::cleanupStaleChunks($owner);
 
-        // Jalankan pembersihan kepingan lama (>24 jam) secara berkala
-        $this->cleanupStaleChunks();
-
-        // 6. Simpan Kepingan Saat Ini
-        $chunkPartPath = $chunkDir . '/chunk_' . sprintf('%05d', $chunkIndex) . '.part';
-        $uploadedChunk = $request->file('chunk_file');
-        
-        if (!move_uploaded_file($uploadedChunk->getRealPath(), $chunkPartPath)) {
-            copy($uploadedChunk->getRealPath(), $chunkPartPath);
-        }
-
-        // Jika belum kepingan terakhir, kembalikan status sukses penyimpanan kepingan
-        if ($chunkIndex < ($totalChunks - 1)) {
+        // 6. Simpan Kepingan Saat Ini; bila belum kepingan terakhir, kembalikan status sukses penyimpanan kepingan
+        if (!$storage->saveChunk($chunkDir, $chunkIndex, $totalChunks, $request->file('chunk_file')->getRealPath())) {
             return response()->json([
                 'status' => 'chunk_saved',
                 'chunk_index' => $chunkIndex,
@@ -1137,84 +1101,28 @@ class BackupController extends Controller
         }
 
         // --- TAHAP FINAL: SELURUH KEPINGAN TELAH TIBA, GABUNGKAN SECARA STREAMING ---
-        $lock = Cache::lock('chunk_assemble_' . $uploadId, 180);
+        $lock = \App\Services\BackupStorageService::assembleLock($owner, $uploadId);
         if (!$lock->get()) {
             return response()->json(['status' => 'processing', 'message' => 'Berkas sedang dalam proses penggabungan.'], 200);
         }
 
+        $assembledTempPath = null;
         try {
-            // Verifikasi seluruh kepingan dari 0 sampai totalChunks - 1 lengkap
-            for ($i = 0; $i < $totalChunks; $i++) {
-                $expectedPart = $chunkDir . '/chunk_' . sprintf('%05d', $i) . '.part';
-                if (!file_exists($expectedPart)) {
-                    return response()->json([
-                        'status' => 'error', 
-                        'message' => "Kepingan berkas ke-{$i} hilang atau transmisi terputus. Silakan coba unggah ulang."
-                    ], 422);
+            try {
+                $assembledTempPath = $storage->assembleChunks($chunkDir, $totalChunks, $totalFileSize);
+            } catch (\App\Services\StorageException $e) {
+                // Kepingan hilang: biarkan kepingan lain agar klien bisa mengirim ulang yang hilang.
+                if (str_contains($e->getMessage(), 'hilang')) {
+                    return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
                 }
+                throw $e;
             }
 
-            // Gabungkan kepingan secara streaming (hemat RAM)
-            $assembledTempPath = $chunkDir . '/assembled_' . uniqid() . '.tmp';
-            $outHandle = fopen($assembledTempPath, 'wb');
-            if (!$outHandle) {
-                throw new \Exception('Gagal membuka buffer penyatuan berkas sementara di server.');
-            }
-
-            for ($i = 0; $i < $totalChunks; $i++) {
-                $partPath = $chunkDir . '/chunk_' . sprintf('%05d', $i) . '.part';
-                $inHandle = fopen($partPath, 'rb');
-                if ($inHandle) {
-                    while (!feof($inHandle)) {
-                        $buffer = fread($inHandle, 1048576); // 1 MB buffer
-                        if ($buffer !== false) {
-                            fwrite($outHandle, $buffer);
-                        }
-                    }
-                    fclose($inHandle);
-                }
-            }
-            fclose($outHandle);
-
-            // Verifikasi ukuran berkas gabungan terhadap file_size
-            $assembledSize = filesize($assembledTempPath);
-            if ($assembledSize !== $totalFileSize) {
-                @unlink($assembledTempPath);
-                throw new \Exception("Integritas berkas tidak cocok. Ukuran aktual {$assembledSize} byte tidak sesuai {$totalFileSize} byte.");
-            }
-
-            // Validasi Keamanan Berlapis (Anti-Malware, Magic Bytes, Double Extension, Anti-Polyglot)
-            $remainingQuota = $pc->max_quota - $pc->current_usage;
-            FileSecurityService::validateFileSafety($assembledTempPath, $cleanFileName, $remainingQuota);
-
-            // Siapkan path penyimpanan aman terenkripsi
-            $uniquePrefix = time() . '_' . substr(uniqid(), -6);
-            $relativeSubPath = 'backups/' . $pc->id . '/' . $uniquePrefix . '_' . $cleanFileName;
-            $destFullPath = FileSecurityService::verifySafeStoragePath($relativeSubPath);
-
-            // Enkripsi berkas fisik pada level disk
-            FileSecurityService::encryptAndStoreFile($assembledTempPath, $destFullPath, $remainingQuota);
-
-            // Hapus berkas gabungan sementara
-            if (file_exists($assembledTempPath)) {
-                @unlink($assembledTempPath);
-            }
-
-            // Bersihkan seluruh kepingan sementara dari direktori
-            $this->removeChunkDirectory($chunkDir);
-
-            // Simpan ke Database
-            $backup = Backup::create([
-                'pc_id' => $pc->id,
-                'parent_id' => $validated['parent_id'] ?? null,
-                'file_name' => $cleanFileName,
-                'file_path' => $relativeSubPath,
-                'file_size' => $assembledSize,
-                'is_folder' => false,
-                'file_type' => $ext,
-            ]);
-
-            $pc->increment('current_usage', $assembledSize);
+            // Validasi keamanan berlapis, enkripsi di disk, simpan ke database, dan catat kuota.
+            $backup = $storage->storeFile($pc, $assembledTempPath, $cleanFileName, $parent, $ext);
+            @unlink($assembledTempPath);
+            \App\Services\BackupStorageService::removeChunkDirectory($chunkDir);
+            $pc->refresh();
 
             return response()->json([
                 'status' => 'success',
@@ -1233,7 +1141,10 @@ class BackupController extends Controller
             ]);
 
         } catch (\Throwable $e) {
-            $this->removeChunkDirectory($chunkDir);
+            if ($assembledTempPath) {
+                @unlink($assembledTempPath);
+            }
+            \App\Services\BackupStorageService::removeChunkDirectory($chunkDir);
             Log::error("Gagal menggabungkan kepingan berkas pada PC ID {$pc->id}: " . $e->getMessage());
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         } finally {
@@ -1250,48 +1161,10 @@ class BackupController extends Controller
             'upload_id' => 'required|string|regex:/^[a-zA-Z0-9_\-]+$/|max:100',
         ]);
 
-        $chunkDir = storage_path('app/chunks/' . Auth::id() . '/' . $validated['upload_id']);
-        $this->removeChunkDirectory($chunkDir);
+        $chunkDir = \App\Services\BackupStorageService::chunkDir((string) Auth::id(), $validated['upload_id']);
+        \App\Services\BackupStorageService::removeChunkDirectory($chunkDir);
 
         return response()->json(['status' => 'success', 'message' => 'Kepingan berkas berhasil dibatalkan dan dibersihkan.']);
-    }
-
-    /**
-     * Hapus direktori kepingan sementara beserta isinya
-     */
-    protected function removeChunkDirectory(string $dir): void
-    {
-        if (!is_dir($dir)) return;
-        $files = glob($dir . '/*');
-        if (is_array($files)) {
-            foreach ($files as $file) {
-                @unlink($file);
-            }
-        }
-        @rmdir($dir);
-    }
-
-    /**
-     * Pembersihan berkas kepingan yang berumur lebih dari 24 jam (Garbage Collector)
-     */
-    protected function cleanupStaleChunks(): void
-    {
-        try {
-            $baseChunkDir = storage_path('app/chunks/' . Auth::id());
-            if (!is_dir($baseChunkDir)) return;
-
-            $dirs = glob($baseChunkDir . '/*', GLOB_ONLYDIR);
-            if (!is_array($dirs)) return;
-
-            $now = time();
-            foreach ($dirs as $dir) {
-                if (($now - filemtime($dir)) > 86400) { // Lebih dari 24 jam
-                    $this->removeChunkDirectory($dir);
-                }
-            }
-        } catch (\Throwable $e) {
-            // Silent catch
-        }
     }
 
     public function download($id)
@@ -1375,7 +1248,8 @@ class BackupController extends Controller
             Storage::disk('public')->deleteDirectory('backups/' . $pc->id);
         }
 
-        // 3. Hapus seluruh record data Backup dari database
+        // 3. Hapus seluruh record data Backup dari database (hapus massal: catat untuk sinkron API sendiri)
+        \App\Support\ApiTombstones::recordMany('storage-items', Backup::where('pc_id', $pc->id)->pluck('id'), $pc->id);
         Backup::where('pc_id', $pc->id)->delete();
 
         // 4. Hapus pengajuan akses personel (AccessRequest) agar personel bisa mengajukan ulang jika perlu
@@ -1888,19 +1762,7 @@ class BackupController extends Controller
      */
     private function deleteItemRecursively($item, $pc)
     {
-        if ($item->is_folder) {
-            $children = Backup::where('parent_id', $item->id)->where('pc_id', $pc->id)->get();
-            foreach ($children as $child) {
-                $this->deleteItemRecursively($child, $pc);
-            }
-        } else {
-            $fullPath = storage_path('app/public/' . $item->file_path);
-            if (file_exists($fullPath)) {
-                @unlink($fullPath);
-            }
-            $pc->decrement('current_usage', $item->file_size);
-        }
-        $item->delete();
+        app(\App\Services\BackupStorageService::class)->deleteRecursively($item, $pc);
     }
 
     /**

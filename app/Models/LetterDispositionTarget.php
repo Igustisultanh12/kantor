@@ -13,6 +13,9 @@ class LetterDispositionTarget extends Model
     public const DITERIMA = 'diterima';
     public const SELESAI = 'selesai';
 
+    /** API Integrasi: perubahan data anak ikut memperbarui updated_at induknya (sinkron incremental). */
+    protected $touches = ['disposition'];
+
     protected $fillable = [
         'disposition_id', 'role', 'status', 'received_by', 'received_at', 'completed_by', 'completed_at', 'report_note',
     ];

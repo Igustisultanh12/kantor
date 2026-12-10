@@ -21,3 +21,19 @@ Schedule::call(function () {
             'guest_expires_at' => null,
         ]);
 })->hourly()->name('cleanup-expired-guest-shares');
+
+// API Integrasi: kirim ulang webhook yang gagal/tertunda (jeda bertahap), dan bersihkan log lama.
+Artisan::command('api:webhooks-retry', function () {
+    $sent = \App\Support\ApiWebhooks::retryDue();
+    $this->info("Webhook terkirim: {$sent}");
+})->purpose('Kirim ulang webhook API Integrasi yang jatuh tempo');
+
+Artisan::command('api:prune', function () {
+    $logs = \App\Models\ApiRequestLog::where('created_at', '<', now()->subDays(90))->delete();
+    $tomb = \App\Models\ApiTombstone::where('deleted_at', '<', now()->subDays(180))->delete();
+    $hooks = \App\Models\ApiWebhookDelivery::where('status', '!=', 'pending')->where('updated_at', '<', now()->subDays(30))->delete();
+    $this->info("Dihapus: {$logs} log, {$tomb} catatan hapus, {$hooks} riwayat webhook");
+})->purpose('Bersihkan log API Integrasi lama');
+
+Schedule::command('api:webhooks-retry')->everyMinute()->withoutOverlapping()->name('api-webhooks-retry');
+Schedule::command('api:prune')->dailyAt('02:30')->name('api-prune');

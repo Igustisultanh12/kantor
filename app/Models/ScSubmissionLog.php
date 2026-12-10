@@ -9,6 +9,9 @@ class ScSubmissionLog extends Model
 {
     use HasFactory;
 
+    /** API Integrasi: perubahan data anak ikut memperbarui updated_at induknya (sinkron incremental). */
+    protected $touches = ['submission'];
+
     protected $fillable = [
         'sc_submission_id',
         'stage',

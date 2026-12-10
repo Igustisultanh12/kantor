@@ -24,19 +24,22 @@ class AppServiceProvider extends ServiceProvider
         // Realtime (Laravel Reverb): setiap query tulis dari aksi pengguna (POST/PUT/PATCH/DELETE)
         // atau proses latar menandai modulnya berubah, lalu disiarkan sekali di akhir request.
         // Request GET tidak memicu sinyal agar penandaan "sudah dibaca" saat polling tidak berputar tanpa henti.
-        if (\App\Support\Realtime::enabled()) {
-            \Illuminate\Support\Facades\DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) {
-                if (!app()->runningInConsole() && in_array(request()->method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
-                    return;
-                }
-                \App\Support\Realtime::inspectSql($query->sql);
-            });
-            // Queue worker & perintah artisan: siarkan setelah tiap job / saat perintah selesai.
-            \Illuminate\Support\Facades\Event::listen([\Illuminate\Queue\Events\JobProcessed::class, \Illuminate\Queue\Events\JobFailed::class], fn () => \App\Support\Realtime::flush());
-            if (app()->runningInConsole()) {
-                app()->terminating(fn () => \App\Support\Realtime::flush());
+        // Sinyal yang sama juga dipakai webhook API Integrasi, jadi pendengar selalu dipasang;
+        // siaran Reverb sendiri tetap tidak dikirim bila Reverb belum aktif (lihat Realtime::touch).
+        \Illuminate\Support\Facades\DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) {
+            if (!app()->runningInConsole() && in_array(request()->method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
+                return;
             }
+            \App\Support\Realtime::inspectSql($query->sql);
+        });
+        // Queue worker & perintah artisan: siarkan setelah tiap job / saat perintah selesai.
+        \Illuminate\Support\Facades\Event::listen([\Illuminate\Queue\Events\JobProcessed::class, \Illuminate\Queue\Events\JobFailed::class], fn () => \App\Support\Realtime::flush());
+        if (app()->runningInConsole()) {
+            app()->terminating(fn () => \App\Support\Realtime::flush());
         }
+
+        // API Integrasi: catat data yang dihapus untuk sinkron incremental aplikasi luar.
+        \App\Support\ApiTombstones::register();
 
         // Set Standar Locale Indonesia untuk Tanggal & Waktu (Baku)
         \Carbon\Carbon::setLocale('id');
