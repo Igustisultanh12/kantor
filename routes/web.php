@@ -494,6 +494,22 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings/komandan/otp/verifikasi', [SettingController::class, 'komandanVerifikasiOtp'])->middleware('throttle:10,1')->name('settings.komandan.verifikasi');
         Route::post('/settings/komandan/kunci', [SettingController::class, 'komandanKunci'])->name('settings.komandan.kunci');
         Route::put('/settings/komandan', [SettingController::class, 'komandanUpdate'])->name('settings.komandan.update');
+
+        // Integrasi API: aplikasi lain yang boleh memakai /api/v1 (gembok kata sandi + OTP WhatsApp)
+        Route::prefix('/settings/integrasi-api')->name('settings.api-clients.')->controller(\App\Http\Controllers\ApiClientController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/otp', 'kirimOtp')->middleware('throttle:6,1')->name('otp');
+            Route::post('/otp/verifikasi', 'verifikasiOtp')->middleware('throttle:10,1')->name('verifikasi');
+            Route::post('/kunci', 'kunci')->name('kunci');
+            Route::post('/', 'store')->name('store');
+            Route::put('/{client}', 'update')->whereNumber('client')->name('update');
+            Route::post('/{client}/kunci-baru', 'rotateKey')->whereNumber('client')->name('rotate-key');
+            Route::post('/{client}/rahasia-webhook', 'rotateWebhookSecret')->whereNumber('client')->name('rotate-secret');
+            Route::post('/{client}/aktif', 'toggle')->whereNumber('client')->name('toggle');
+            Route::delete('/{client}', 'destroy')->whereNumber('client')->name('destroy');
+            Route::get('/{client}/aktivitas', 'activity')->whereNumber('client')->name('activity');
+            Route::post('/{client}/uji-webhook', 'testWebhook')->whereNumber('client')->middleware('throttle:10,1')->name('test-webhook');
+        });
         Route::post('/settings/update-stamp', [SettingController::class, 'updateStamp'])->name('settings.update-stamp');
         Route::post('/settings/app-update', [\App\Http\Controllers\AppUpdateController::class, 'store'])->name('settings.app-update.store');
         Route::delete('/settings/app-update', [\App\Http\Controllers\AppUpdateController::class, 'destroy'])->name('settings.app-update.destroy');

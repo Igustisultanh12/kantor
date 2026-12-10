@@ -1207,6 +1207,25 @@ onUnmounted(() => { if (waInterval) clearInterval(waInterval); });
                 <p class="text-[9px] text-slate-400 font-semibold">APK harus ditandatangani kunci resmi SiNDEN (hasil rilis GitHub Actions). HP menolak APK dengan tanda tangan berbeda.</p>
             </div>
 
+            <!-- Integrasi API: aplikasi lain yang boleh sinkron data & memakai Penyimpanan -->
+            <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex items-center justify-between group hover:border-blue-500 transition cursor-pointer"
+                 role="link" tabindex="0" @click="router.get(route('settings.api-clients.index'))" @keydown.enter="router.get(route('settings.api-clients.index'))">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 bg-blue-50 text-blue-700 rounded-2xl flex items-center justify-center group-hover:scale-105 transition-transform">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12" />
+                        </svg>
+                    </div>
+                    <div class="flex flex-col text-left">
+                        <span class="text-xs font-extrabold text-slate-900 uppercase tracking-wider">Integrasi API</span>
+                        <span class="text-[9px] text-slate-400 font-bold uppercase mt-0.5">Kunci untuk aplikasi lain: sinkron data &amp; Penyimpanan PC Backup</span>
+                    </div>
+                </div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-slate-400 group-hover:text-blue-600 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
+                </svg>
+            </div>
+
             <!-- Quick Link Stamp Setting -->
             <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex items-center justify-between group hover:border-blue-500 transition cursor-pointer" 
                  @click="router.get(route('stamp.setting'))">

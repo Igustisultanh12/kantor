@@ -1,0 +1,128 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ApiClient;
+use App\Models\AuditLog;
+use App\Models\Pc;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Feature\Security\SecuritySchema;
+use Tests\TestCase;
+
+/** Pengaturan -> Integrasi API: hanya Admin, aksi pemberi akses wajib gembok (kata sandi + OTP WhatsApp). */
+class ApiClientSettingsTest extends TestCase
+{
+    use SecuritySchema;
+
+    private array $form = ['name' => 'Server Arsip', 'scopes' => ['letters.read'], 'include_files' => false, 'include_secret' => false];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Schema::create('pcs', function (Blueprint $t) {
+            $t->id(); $t->foreignId('user_id'); $t->string('pc_name'); $t->string('hardware_id')->nullable();
+            $t->unsignedBigInteger('current_usage')->default(0); $t->unsignedBigInteger('max_quota')->default(0); $t->timestamps();
+        });
+        (require database_path('migrations/2026_12_10_100000_create_api_integration_tables.php'))->up();
+    }
+
+    private function admin()
+    {
+        return $this->makeUser(['role' => 'admin', 'phone' => '081200000001']);
+    }
+
+    private function kodeOtpTerakhir(): string
+    {
+        $pesan = collect(Http::recorded())->map(fn ($r) => $r[0]->data()['msg'] ?? '')
+            ->filter(fn ($m) => str_contains($m, 'INTEGRASI API'))->last();
+        $this->assertNotNull($pesan, 'Pesan OTP tidak terkirim.');
+        preg_match('/\*(\d{6})\*/', $pesan, $m);
+        return $m[1];
+    }
+
+    private function bukaGembok($admin): void
+    {
+        $this->actingAs($admin)->postJson('/settings/integrasi-api/otp', ['password' => 'rahasia-123'])->assertOk();
+        $this->actingAs($admin)->postJson('/settings/integrasi-api/otp/verifikasi', ['kode' => $this->kodeOtpTerakhir()])->assertOk();
+    }
+
+    public function test_only_admin_can_open_page(): void
+    {
+        $this->actingAs($this->makeUser(['role' => 'staf']))->get('/settings/integrasi-api')->assertStatus(403);
+        $this->actingAs($this->admin())->get('/settings/integrasi-api')->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->component('Settings/ApiClients')->where('gembok.terbuka', false));
+    }
+
+    public function test_create_requires_lock_and_returns_key_once(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->postJson('/settings/integrasi-api', $this->form)->assertStatus(423);
+        $this->assertSame(0, ApiClient::count());
+
+        $this->bukaGembok($admin);
+        $res = $this->actingAs($admin)->postJson('/settings/integrasi-api', $this->form + ['webhook_url' => 'https://arsip.example.test/hook'])->assertStatus(201);
+        $key = $res->json('key');
+        $client = ApiClient::firstOrFail();
+        $this->assertSame($client->id, ApiClient::findByKey($key)?->id);
+        $this->assertStringStartsWith('whsec_', $res->json('webhook_secret'));
+        $this->assertSame(1, AuditLog::where('action', 'API_KLIEN_BUAT')->count());
+
+        // Kunci & rahasia tidak pernah muncul lagi di halaman.
+        $this->actingAs($admin)->get('/settings/integrasi-api')->assertDontSee($key)->assertDontSee($res->json('webhook_secret'));
+        $this->assertStringNotContainsString($key, json_encode(AuditLog::all()));
+    }
+
+    public function test_validation_rules(): void
+    {
+        $admin = $this->admin();
+        $this->bukaGembok($admin);
+        $url = '/settings/integrasi-api';
+
+        $this->actingAs($admin)->postJson($url, ['name' => 'X', 'scopes' => ['storage.read']])->assertStatus(422)->assertJsonValidationErrors('pc_ids');
+        $this->actingAs($admin)->postJson($url, $this->form + ['allowed_ips' => ['999.1.1.1']])->assertStatus(422)->assertJsonValidationErrors('allowed_ips');
+        $this->actingAs($admin)->postJson($url, $this->form + ['webhook_url' => 'https://127.0.0.1:3000/send-message'])->assertStatus(422)->assertJsonValidationErrors('webhook_url');
+        $this->actingAs($admin)->postJson($url, ['name' => 'X', 'scopes' => ['hapus.semua']])->assertStatus(422)->assertJsonValidationErrors('scopes.0');
+
+        $pc = Pc::create(['user_id' => $admin->id, 'pc_name' => 'PC A', 'max_quota' => 1]);
+        $this->actingAs($admin)->postJson($url, ['name' => 'Tulis', 'scopes' => ['storage.write'], 'pc_ids' => [$pc->id], 'allowed_ips' => ['10.0.0.0/24']])->assertStatus(201);
+        $c = ApiClient::where('name', 'Tulis')->firstOrFail();
+        $this->assertEqualsCanonicalizing(['storage.write', 'storage.read'], $c->scopes);
+        $this->assertSame([$pc->id], $c->pcIds());
+    }
+
+    public function test_deactivate_without_lock_but_reactivate_needs_lock(): void
+    {
+        $admin = $this->admin();
+        $client = new ApiClient(['name' => 'A', 'scopes' => ['letters.read'], 'is_active' => true]);
+        $key = $client->issueKey();
+        $client->save();
+
+        $this->actingAs($admin)->postJson("/settings/integrasi-api/{$client->id}/aktif")->assertOk();
+        $this->assertFalse($client->fresh()->is_active);
+        $this->flushSession();
+        $this->actingAs($admin)->postJson("/settings/integrasi-api/{$client->id}/aktif")->assertStatus(423);
+        $this->assertFalse($client->fresh()->is_active);
+
+        $this->bukaGembok($admin);
+        $this->actingAs($admin)->postJson("/settings/integrasi-api/{$client->id}/aktif")->assertOk();
+        $this->assertTrue($client->fresh()->is_active);
+
+        $baru = $this->actingAs($admin)->postJson("/settings/integrasi-api/{$client->id}/kunci-baru")->assertOk()->json('key');
+        $this->assertNull(ApiClient::findByKey($key));
+        $this->assertSame($client->id, ApiClient::findByKey($baru)?->id);
+
+        $this->actingAs($admin)->deleteJson("/settings/integrasi-api/{$client->id}")->assertOk();
+        $this->assertSame(0, ApiClient::count());
+    }
+
+    public function test_lock_relocks_on_request(): void
+    {
+        $admin = $this->admin();
+        $this->bukaGembok($admin);
+        $this->actingAs($admin)->postJson('/settings/integrasi-api/kunci')->assertOk();
+        $this->actingAs($admin)->postJson('/settings/integrasi-api', $this->form)->assertStatus(423);
+    }
+}
