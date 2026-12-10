@@ -1,7 +1,15 @@
 # Desain: API Integrasi untuk Aplikasi Lain (Sinkron Data + Penyimpanan PC Backup)
 
 **Tanggal:** 2026-12-10
-**Status:** Draf, menunggu persetujuan
+**Status:** Disetujui dan diimplementasikan (branch `fitur/api-integrasi`). Panduan pengembang: `docs/API_V1.md`.
+
+**Penyesuaian saat implementasi:**
+- Surat dianggap RAHASIA bila klasifikasinya **bukan "biasa"** (termasuk kosong); nomor surat keluar rahasia bila sifatnya bukan `B`.
+- Tanda tangan webhook = HMAC-SHA256 dari `"<X-Sisinden-Timestamp>.<body>"` (mencegah pengiriman ulang lama).
+- URL webhook wajib HTTPS dan tidak boleh menuju server SISINDEN sendiri (loopback/link-local), agar tidak bisa dipakai menembak gateway WA lokal.
+- Gembok Integrasi API terbuka 10 menit untuk beberapa aksi (bisa dikunci manual), tidak terkunci setelah satu simpan.
+- Logika gembok dijadikan kelas umum `GembokOtp` (dipakai Identitas Komandan dan Integrasi API).
+- Halaman admin: `Settings/ApiClients.vue` (route `settings.api-clients.*`), ditautkan dari Pengaturan.
 
 ## Tujuan
 
