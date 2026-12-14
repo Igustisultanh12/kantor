@@ -45,7 +45,8 @@ abstract class GembokOtp
         }
 
         $kode = (string) random_int(100000, 999999);
-        if (!WhatsappService::sendMessage($user->phone, static::pesan($kode), null, true)) {
+        $hasil = WhatsappService::kirim($user->phone, static::pesan($kode), null, true);
+        if ($hasil === WhatsappService::GAGAL) {
             return ['ok' => false, 'pesan' => 'Kode OTP gagal dikirim ke WhatsApp. Coba lagi beberapa saat lagi.'];
         }
 
@@ -56,6 +57,10 @@ abstract class GembokOtp
             'dikirim' => now()->timestamp,
             'salah' => 0,
         ]]);
+
+        if ($hasil === WhatsappService::TIDAK_PASTI) {
+            return ['ok' => true, 'pesan' => 'WhatsApp lambat merespons. Bila kode sudah masuk ke ' . SpJagaRevisiOtp::samarkan($user->phone) . ', masukkan di sini. Bila belum, tunggu 1 menit lalu kirim ulang.'];
+        }
 
         return ['ok' => true, 'pesan' => 'Kode OTP dikirim ke WhatsApp ' . SpJagaRevisiOtp::samarkan($user->phone) . '.'];
     }

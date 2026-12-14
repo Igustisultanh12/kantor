@@ -119,6 +119,36 @@ class ApiClientSettingsTest extends TestCase
         $this->assertSame(0, ApiClient::count());
     }
 
+    public function test_otp_stays_usable_when_gateway_is_slow_or_errors_after_sending(): void
+    {
+        $lambat = fn () => throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: Operation timed out after 10001 milliseconds');
+        foreach ([$lambat, fn () => Http::response(['ok' => false, 'message' => 'Timed Out'], 500)] as $balasan) {
+            $this->flushSession();
+            $kode = null;
+            Http::swap(new \Illuminate\Http\Client\Factory());
+            Http::fake(function ($request) use (&$kode, $balasan) {
+                preg_match('/\*(\d{6})\*/', $request->data()['msg'] ?? '', $m);
+                $kode = $m[1] ?? $kode;
+                return $balasan();
+            });
+            $admin = $this->admin();
+            $res = $this->actingAs($admin)->postJson('/settings/integrasi-api/otp', ['password' => 'rahasia-123'])->assertOk();
+            $this->assertStringContainsString('lambat', $res->json('pesan'));
+            $this->actingAs($admin)->postJson('/settings/integrasi-api/otp/verifikasi', ['kode' => $kode])->assertOk();
+        }
+    }
+
+    public function test_otp_fails_clearly_when_gateway_is_down(): void
+    {
+        $mati = fn () => throw new \Illuminate\Http\Client\ConnectionException('cURL error 7: Failed to connect to 127.0.0.1 port 3000');
+        foreach ([$mati, fn () => Http::response(['ok' => false, 'status' => 'not_ready'], 503)] as $balasan) {
+            $this->flushSession();
+            Http::swap(new \Illuminate\Http\Client\Factory());
+            Http::fake($balasan);
+            $this->actingAs($this->admin())->postJson('/settings/integrasi-api/otp', ['password' => 'rahasia-123'])->assertStatus(422)->assertJsonPath('ok', false);
+        }
+    }
+
     public function test_lock_relocks_on_request(): void
     {
         $admin = $this->admin();

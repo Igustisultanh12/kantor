@@ -57,7 +57,8 @@ class SpJagaRevisiOtp
                  "Kode ini untuk merevisi {$sp->nomor_sprin} dan berlaku 5 menit. " .
                  "Jangan berikan kode ini kepada siapa pun. Abaikan pesan ini bila Anda tidak sedang merevisi SP Jaga.";
 
-        if (!WhatsappService::sendMessage($user->phone, $pesan, null, true)) {
+        $hasil = WhatsappService::kirim($user->phone, $pesan, null, true);
+        if ($hasil === WhatsappService::GAGAL) {
             return ['ok' => false, 'pesan' => 'Kode OTP gagal dikirim ke WhatsApp. Coba lagi beberapa saat lagi.'];
         }
 
@@ -68,6 +69,10 @@ class SpJagaRevisiOtp
             'dikirim' => now()->timestamp,
             'salah' => 0,
         ]]);
+
+        if ($hasil === WhatsappService::TIDAK_PASTI) {
+            return ['ok' => true, 'pesan' => 'WhatsApp lambat merespons. Bila kode sudah masuk ke ' . self::samarkan($user->phone) . ', masukkan di sini. Bila belum, tunggu 1 menit lalu kirim ulang.'];
+        }
 
         return ['ok' => true, 'pesan' => 'Kode OTP dikirim ke WhatsApp ' . self::samarkan($user->phone) . '.'];
     }

@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\Log;
 
 class WhatsappService
 {
+    public const TERKIRIM = 'terkirim';
+    /** Gateway tidak sempat membalas atau error saat mengirim: pesan bisa jadi tetap sampai. */
+    public const TIDAK_PASTI = 'tidak_pasti';
+    public const GAGAL = 'gagal';
+
     /**
      * Mengirim pesan WA via Server Node.js Internal (Port 3000)
      *
@@ -16,16 +21,27 @@ class WhatsappService
      */
     public static function sendMessage($target, $message, $sessionId = null, bool $essential = false): bool
     {
+        return self::kirim($target, $message, $sessionId, $essential) === self::TERKIRIM;
+    }
+
+    /**
+     * Seperti sendMessage(), tetapi membedakan "pasti gagal" dari "tidak pasti". Dipakai OTP: kode yang
+     * mungkin sudah sampai ke HP harus tetap bisa dipakai.
+     *
+     * @return self::TERKIRIM|self::TIDAK_PASTI|self::GAGAL
+     */
+    public static function kirim($target, $message, $sessionId = null, bool $essential = false): string
+    {
         // 0. Cek Pengaturan Master Admin (wa_notifications_enabled)
         $enabled = \App\Models\Setting::where('key', 'wa_notifications_enabled')->value('value') ?? '1';
         if ($enabled === '0' && !$essential) {
             Log::info("WhatsappService: Notifikasi WA diblokir oleh Admin (Status Master: NONAKTIF). Target: {$target}");
-            return false;
+            return self::GAGAL;
         }
 
         if (empty($target)) {
             Log::warning("WhatsappService: Target phone number is empty.");
-            return false;
+            return self::GAGAL;
         }
 
         // 1. Bersihkan nomor (hilangkan spasi, strip, tanda plus, dll)
@@ -50,14 +66,22 @@ class WhatsappService
 
             if ($response->successful()) {
                 Log::info("WA Terkirim ke: {$phone}");
-                return true;
+                return self::TERKIRIM;
             }
             Log::error("Server WA Port 3000 merespon gagal: " . $response->body());
+            // 503 = tidak ada sesi WhatsApp; 4xx = permintaan ditolak. 500 bisa terjadi setelah pesan keluar.
+            if ($response->serverError() && $response->status() !== 503) {
+                return self::TIDAK_PASTI;
+            }
 
         } catch (\Exception $e) {
             Log::error("Koneksi ke Server WA Gagal: " . $e->getMessage());
+            // cURL 28 = batas waktu habis saat menunggu balasan; permintaannya sudah diterima gateway.
+            if (str_contains($e->getMessage(), 'cURL error 28')) {
+                return self::TIDAK_PASTI;
+            }
         }
 
-        return false;
+        return self::GAGAL;
     }
 }
