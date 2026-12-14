@@ -18,6 +18,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public');
+        Storage::fake('local');
         (require database_path('migrations/2026_08_05_130000_create_skhpps_and_skhpp_members_tables.php'))->up();
         (require database_path('migrations/2026_11_16_100000_add_form_fields_to_skhpps_table.php'))->up();
         (require database_path('migrations/2026_11_16_170000_add_manual_signature_to_skhpps_table.php'))->up();
@@ -135,14 +136,29 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $r = $this->buat();
         $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('status', 'foto_diterima')->assertJsonPath('uploaded_via', 'petugas')->assertJsonPath('link', null)
-            ->assertJsonPath('foto_1_url', '/storage/' . $r->fresh()->foto_1); // relatif, sama dengan pratinjau form SKHPP
+            ->assertJsonPath('foto_1_url', "/skhpp/permintaan-foto/{$r->id}/foto/1?v=" . basename($r->fresh()->foto_1)); // rute wajib login, bukan /storage
         $pertama = $r->fresh()->foto_1;
-        Storage::disk('public')->assertExists($pertama);
+        Storage::disk('local')->assertExists($pertama);
         $this->assertStringStartsWith('skhpp_photos/', $pertama);
 
         $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('b.jpg', 30, 40)], ['Accept' => 'application/json'])->assertOk();
-        Storage::disk('public')->assertMissing($pertama);
-        Storage::disk('public')->assertExists($r->fresh()->foto_1);
+        Storage::disk('local')->assertMissing($pertama);
+        Storage::disk('local')->assertExists($r->fresh()->foto_1);
+    }
+
+    public function test_request_photo_is_private_and_needs_login(): void
+    {
+        $r = $this->buat();
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json'])->assertOk();
+        $this->assertSame([], Storage::disk('public')->allFiles());
+
+        $this->get("/skhpp/permintaan-foto/{$r->id}/foto/1")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->get("/skhpp/permintaan-foto/{$r->id}/foto/2")->assertNotFound();
+        $this->get("/skhpp/permintaan-foto/{$r->id}/foto/3")->assertNotFound();
+
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $this->get("/skhpp/permintaan-foto/{$r->id}/foto/1")->assertRedirect();
     }
 
     public function test_request_photo_again_deletes_old_photos_and_issues_new_link(): void
@@ -156,8 +172,8 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $res = $this->postJson("/skhpp/permintaan-foto/{$r->id}/foto-ulang")->assertOk()
             ->assertJsonPath('status', 'menunggu_foto')->assertJsonPath('foto_1_url', null)->assertJsonPath('foto_2_url', null);
 
-        Storage::disk('public')->assertMissing($f1);
-        Storage::disk('public')->assertMissing($f2);
+        Storage::disk('local')->assertMissing($f1);
+        Storage::disk('local')->assertMissing($f2);
         $this->assertSame($r->id, SkhppPhotoRequest::findOpenByToken($this->token($res->json('link')))?->id);
     }
 
@@ -176,7 +192,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
 
         $this->deleteJson("/skhpp/permintaan-foto/{$r->id}")->assertOk();
         $this->assertSame('batal', $r->fresh()->status);
-        Storage::disk('public')->assertMissing($foto);
+        Storage::disk('local')->assertMissing($foto);
 
         $selesai = $this->buat();
         $selesai->update(['status' => 'selesai']);
@@ -208,7 +224,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->selesaiSetelahDibaca($r);
         $this->deleteJson("/skhpp/permintaan-foto/{$r->id}")->assertStatus(422);
 
-        Storage::disk('public')->assertExists($foto);
+        Storage::disk('local')->assertExists($foto);
         $this->assertSame('selesai', $r->fresh()->status);
     }
 
@@ -221,7 +237,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->selesaiSetelahDibaca($r);
         $this->postJson("/skhpp/permintaan-foto/{$r->id}/foto-ulang")->assertStatus(422);
 
-        Storage::disk('public')->assertExists($foto);
+        Storage::disk('local')->assertExists($foto);
     }
 
     public function test_staff_reupload_racing_with_finished_skhpp_keeps_photos(): void
@@ -233,7 +249,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->selesaiSetelahDibaca($r);
         $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('b.jpg', 30, 40)], ['Accept' => 'application/json'])->assertStatus(422);
 
-        Storage::disk('public')->assertExists($foto);
+        Storage::disk('local')->assertExists($foto);
         $this->assertSame($foto, $r->fresh()->foto_1);
     }
 

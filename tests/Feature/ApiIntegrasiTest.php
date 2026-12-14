@@ -310,6 +310,20 @@ class ApiIntegrasiTest extends TestCase
         $this->assertSame(\App\Http\Middleware\ApiClientAuth::DENIED_LOGS_PER_MINUTE, DB::table('api_request_logs')->count());
     }
 
+    public function test_skhpp_photo_is_served_from_private_storage(): void
+    {
+        $skhpp = Skhpp::create(['kategori_personel' => 'militer', 'nama' => 'Uji', 'status' => 'pending', 'surat_pengantar' => 'Uji',
+            'jabatan_pekerjaan' => 'Staf', 'tempat_lahir' => 'Denpasar', 'tanggal_lahir' => '1990-01-01', 'agama' => 'Hindu',
+            'alamat' => 'Jl. Uji', 'peruntukan' => 'uji', 'verification_code' => 'V' . uniqid(), 'foto_1' => 'skhpp_photos/a.jpg']);
+        Storage::disk('local')->put('skhpp_photos/a.jpg', 'isi-foto');
+
+        [, $tanpaBerkas] = $this->klien();
+        $this->api($tanpaBerkas)->get("/api/v1/skhpp/{$skhpp->id}/photos/1")->assertStatus(403);
+        [, $key] = $this->klien(['include_files' => true]);
+        $this->assertSame('isi-foto', $this->api($key)->get("/api/v1/skhpp/{$skhpp->id}/photos/1")->assertOk()->streamedContent());
+        $this->api($key)->get("/api/v1/skhpp/{$skhpp->id}/photos/2")->assertStatus(404);
+    }
+
     // ------------------------------------------------------------------ penyimpanan
 
     public function test_chunks_cannot_exceed_declared_size_or_quota(): void

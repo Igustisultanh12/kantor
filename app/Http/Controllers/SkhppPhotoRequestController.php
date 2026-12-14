@@ -3,10 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\SkhppPhotoRequest;
+use App\Support\SkhppFoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /** Petugas SKHPP: permintaan pas foto yang diunggah pemohon lewat QR/link sekali pakai. */
 class SkhppPhotoRequestController extends Controller
@@ -46,6 +46,12 @@ class SkhppPhotoRequestController extends Controller
         return response()->json($photoRequest->toPetugasArray());
     }
 
+    /** Pas foto yang sudah diunggah, untuk pratinjau petugas. */
+    public function foto(SkhppPhotoRequest $photoRequest, int $nomor)
+    {
+        return SkhppFoto::respons($photoRequest->{"foto_{$nomor}"});
+    }
+
     public function relink(SkhppPhotoRequest $photoRequest): JsonResponse
     {
         $this->terkunci($photoRequest, fn (SkhppPhotoRequest $r) => $r->issueLink());
@@ -57,7 +63,7 @@ class SkhppPhotoRequestController extends Controller
     public function requestAgain(SkhppPhotoRequest $photoRequest): JsonResponse
     {
         $this->terkunci($photoRequest, function (SkhppPhotoRequest $r) {
-            self::hapusBerkas([$r->foto_1, $r->foto_2]);
+            SkhppFoto::hapus([$r->foto_1, $r->foto_2]);
             $r->forceFill([
                 'foto_1' => null, 'foto_2' => null, 'uploaded_at' => null, 'uploaded_via' => null, 'status' => 'menunggu_foto',
             ])->save();
@@ -84,7 +90,7 @@ class SkhppPhotoRequestController extends Controller
     public function destroy(SkhppPhotoRequest $photoRequest): JsonResponse
     {
         $this->terkunci($photoRequest, function (SkhppPhotoRequest $r) {
-            self::hapusBerkas([$r->foto_1, $r->foto_2]);
+            SkhppFoto::hapus([$r->foto_1, $r->foto_2]);
             $r->forceFill(['status' => 'batal', 'foto_1' => null, 'foto_2' => null])->save();
             $r->consumeLink();
         });
@@ -111,22 +117,16 @@ class SkhppPhotoRequestController extends Controller
     {
         $lama = [$r->foto_1, $r->foto_2];
         $r->forceFill([
-            'foto_1' => $request->file('foto_1')->store('skhpp_photos', 'public'),
-            'foto_2' => $r->is_pernikahan ? $request->file('foto_2')->store('skhpp_photos', 'public') : null,
+            'foto_1' => SkhppFoto::simpan($request->file('foto_1')),
+            'foto_2' => $r->is_pernikahan ? SkhppFoto::simpan($request->file('foto_2')) : null,
             'uploaded_via' => $via,
             'uploaded_at' => now(),
             'status' => 'foto_diterima',
         ])->save();
         $r->consumeLink();
-        self::hapusBerkas($lama);
+        SkhppFoto::hapus($lama);
     }
 
-    private static function hapusBerkas(array $paths): void
-    {
-        foreach (array_filter($paths) as $p) {
-            Storage::disk('public')->delete($p);
-        }
-    }
 
     private function pastikanTerbuka(SkhppPhotoRequest $r): void
     {

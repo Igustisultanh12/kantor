@@ -84,8 +84,8 @@ class SkhppPhotoRequest extends Model
 
     public function toPetugasArray(): array
     {
-        // Relatif (sama dengan pratinjau form SKHPP), tidak bergantung pada APP_URL.
-        $url = fn (?string $p) => $p ? '/storage/' . ltrim($p, '/') : null;
+        // Relatif, tidak bergantung pada APP_URL. Foto privat: dibuka lewat rute wajib login; ?v= berganti saat foto diganti.
+        $url = fn (int $n) => $this->{"foto_{$n}"} ? "/skhpp/permintaan-foto/{$this->id}/foto/{$n}?v=" . rawurlencode(basename($this->{"foto_{$n}"})) : null;
 
         return [
             'id' => $this->id,
@@ -101,8 +101,8 @@ class SkhppPhotoRequest extends Model
             'link' => $this->link(),
             'expires_at' => $this->expires_at?->toIso8601String(),
             'link_kedaluwarsa' => $this->status === 'menunggu_foto' && !$this->linkTerbuka(),
-            'foto_1_url' => $url($this->foto_1),
-            'foto_2_url' => $url($this->foto_2),
+            'foto_1_url' => $url(1),
+            'foto_2_url' => $url(2),
             'label_foto' => $this->labelFoto(),
             'uploaded_via' => $this->uploaded_via,
             'uploaded_at' => $this->uploaded_at?->toIso8601String(),
