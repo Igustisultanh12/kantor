@@ -78,6 +78,7 @@ class ApiIntegrasiTest extends TestCase
             $t->unsignedBigInteger('file_size')->default(0); $t->string('file_type')->nullable(); $t->boolean('is_folder')->default(false); $t->timestamps();
         });
         (require database_path('migrations/2026_12_10_100000_create_api_integration_tables.php'))->up();
+        (require database_path('migrations/2026_12_14_100000_add_is_reclassified_to_api_tombstones_table.php'))->up();
         DB::table('categories')->insert(['id' => 1, 'name' => 'Surat Biasa', 'code' => 'B']);
     }
 
@@ -258,7 +259,85 @@ class ApiIntegrasiTest extends TestCase
         $this->api($key)->get("/api/v1/letters/{$masuk->id}/file")->assertStatus(403)->assertJsonPath('code', 'awaiting_disposition');
     }
 
+    public function test_sc_tracking_code_needs_files_permission(): void
+    {
+        $sc = ScSubmission::create(['nama' => 'Pemohon', 'tracking_code' => 'TRK-UJI', 'nomor_resi' => 'RESI-UJI', 'current_stage' => 1]);
+
+        [, $tanpaBerkas] = $this->klien(['scopes' => ['sc.read']]);
+        foreach (['/api/v1/sc-submissions', "/api/v1/sc-submissions/{$sc->id}"] as $url) {
+            $isi = $this->api($tanpaBerkas)->getJson($url)->assertOk()->assertSee('Pemohon')->getContent();
+            $this->assertStringNotContainsString('TRK-UJI', $isi);
+            $this->assertStringNotContainsString('RESI-UJI', $isi);
+        }
+
+        [, $key] = $this->klien(['scopes' => ['sc.read'], 'include_files' => true]);
+        $this->api($key)->getJson("/api/v1/sc-submissions/{$sc->id}")->assertJsonPath('data.tracking_code', 'TRK-UJI')->assertJsonPath('data.nomor_resi', 'RESI-UJI');
+    }
+
+    public function test_letter_turned_secret_is_reported_deleted_only_to_clients_without_secret(): void
+    {
+        $surat = $this->surat();
+        [, $biasa] = $this->klien();
+        [, $rahasia] = $this->klien(['include_secret' => true]);
+        $url = '/api/v1/deleted?resource=letters';
+
+        $surat->update(['subject' => 'Ubah biasa']);
+        $this->api($biasa)->getJson($url)->assertJsonCount(0, 'data');
+
+        $surat->update(['security_level' => 'rahasia']);
+        $this->api($biasa)->getJson($url)->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $surat->id);
+        $this->api($rahasia)->getJson($url)->assertJsonCount(0, 'data');
+
+        // Kembali biasa: catatan ditarik agar surat tidak terhapus lagi di klien.
+        $surat->update(['security_level' => 'biasa']);
+        $this->api($biasa)->getJson($url)->assertJsonCount(0, 'data');
+
+        $nomor = \App\Models\LetterLog::create(['full_number' => 'B/1', 'sequence' => '1', 'priority' => 'B', 'category_id' => 1]);
+        $nomor->update(['priority' => 'R']);
+        $this->api($biasa)->getJson('/api/v1/deleted?resource=letter-numbers')->assertJsonPath('data.0.id', $nomor->id);
+    }
+
+    public function test_denied_requests_are_logged_with_a_cap(): void
+    {
+        [$client, $key] = $this->klien(['scopes' => ['skhpp.read']]);
+        $this->api($key)->getJson('/api/v1/letters')->assertStatus(403);
+        $this->assertDatabaseHas('api_request_logs', ['api_client_id' => $client->id, 'path' => '/api/v1/letters', 'status' => 403]);
+        $this->assertNull($client->fresh()->last_used_at);
+
+        for ($i = 0; $i < 40; $i++) {
+            $this->api($key)->getJson('/api/v1/letters')->assertStatus(403);
+        }
+        $this->assertSame(\App\Http\Middleware\ApiClientAuth::DENIED_LOGS_PER_MINUTE, DB::table('api_request_logs')->count());
+    }
+
     // ------------------------------------------------------------------ penyimpanan
+
+    public function test_chunks_cannot_exceed_declared_size_or_quota(): void
+    {
+        $pc = $this->pc(1000);
+        [$client, $key] = $this->klien(['pc_ids' => [$pc->id]]);
+        $kirim = fn (string $id, int $i, int $bytes, int $size) => $this->api($key)->post("/api/v1/storage/pcs/{$pc->id}/uploads", [
+            'upload_id' => $id, 'chunk_index' => $i, 'total_chunks' => 5, 'file_name' => 'x.bin', 'file_size' => $size,
+            'chunk' => UploadedFile::fake()->createWithContent('c', str_repeat('a', $bytes)),
+        ]);
+
+        $kirim('a', 0, 500, 1)->assertStatus(422)->assertJsonPath('code', 'chunk_too_large');
+        $kirim('a', 0, 600, 900)->assertOk();
+        $kirim('a', 0, 600, 900)->assertOk(); // kirim ulang potongan yang sama tidak dihitung dua kali
+        $kirim('a', 1, 400, 900)->assertStatus(422)->assertJsonPath('code', 'chunk_too_large');
+        $kirim('b', 0, 500, 500)->assertStatus(422)->assertJsonPath('code', 'chunk_too_large');
+
+        $this->api($key)->deleteJson('/api/v1/storage/uploads/a')->assertOk();
+        $kirim('b', 0, 500, 500)->assertOk();
+
+        $dir = storage_path('app/chunks/api-' . $client->id . '/b');
+        \App\Services\BackupStorageService::cleanupAllStaleChunks();
+        $this->assertDirectoryExists($dir);
+        touch($dir, time() - 90000);
+        clearstatcache();
+        \App\Services\BackupStorageService::cleanupAllStaleChunks();
+        $this->assertDirectoryDoesNotExist($dir);
+    }
 
     public function test_storage_only_exposes_selected_pcs(): void
     {
@@ -449,5 +528,15 @@ class ApiIntegrasiTest extends TestCase
         $this->assertNotNull(ApiWebhooks::urlProblem('https://localhost/x'));
         $this->assertNotNull(ApiWebhooks::urlProblem('ftp://arsip.example.test'));
         $this->assertNull(ApiWebhooks::urlProblem('https://arsip.example.test/hook'));
+        foreach (['https://localhost./x', 'https://[::1]/x', 'https://[::ffff:127.0.0.1]/x', 'https://192.168.1.3:5555/x', 'https://10.0.0.5/x', 'https://[fd00::1]/x'] as $url) {
+            $this->assertNotNull(ApiWebhooks::urlProblem($url), $url);
+        }
+        $this->assertNull(ApiWebhooks::urlProblem('https://8.8.8.8/x'));
+
+        // LAN boleh hanya bila didaftarkan; server sendiri tetap ditolak.
+        config(['services.api_webhook.lan_hosts' => ['192.168.1.3', '127.0.0.1']]);
+        $this->assertNull(ApiWebhooks::urlProblem('https://192.168.1.3/x'));
+        $this->assertNotNull(ApiWebhooks::urlProblem('https://192.168.1.4/x'));
+        $this->assertNotNull(ApiWebhooks::urlProblem('https://127.0.0.1/x'));
     }
 }

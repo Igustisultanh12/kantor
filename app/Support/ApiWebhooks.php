@@ -7,6 +7,7 @@ use App\Models\ApiWebhookDelivery;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
  * Webhook API Integrasi: memberi tahu aplikasi luar bahwa data suatu modul berubah.
@@ -198,6 +199,7 @@ class ApiWebhooks
     /**
      * URL webhook wajib HTTPS (HTTP hanya di lingkungan lokal) dan tidak boleh menuju server SISINDEN
      * sendiri (loopback / link-local), agar tidak bisa dipakai menembak layanan internal seperti gateway WA.
+     * Alamat jaringan lokal (LAN) juga ditolak, kecuali host-nya didaftarkan di API_WEBHOOK_LAN_HOSTS (.env).
      */
     public static function urlProblem(string $url): ?string
     {
@@ -210,16 +212,31 @@ class ApiWebhooks
         if ($scheme === 'http' && !app()->environment('local', 'testing')) {
             return 'URL webhook wajib memakai HTTPS.';
         }
-        $host = trim($host, '[]');
-        if (strtolower($host) === 'localhost') {
+        $host = strtolower(rtrim(trim($host, '[]'), '.'));
+        if ($host === 'localhost' || str_ends_with($host, '.localhost')) {
             return 'URL webhook tidak boleh menuju server ini sendiri.';
         }
-        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (app()->environment('testing') ? [] : (gethostbynamel($host) ?: []));
-        foreach ($ips as $ip) {
-            if (\Symfony\Component\HttpFoundation\IpUtils::checkIp($ip, ['127.0.0.0/8', '::1/128', '0.0.0.0/8', '169.254.0.0/16', 'fe80::/10'])) {
+        $lanAllowed = in_array($host, config('services.api_webhook.lan_hosts', []), true);
+        foreach (self::resolveHost($host) as $ip) {
+            if (IpUtils::checkIp($ip, ['127.0.0.0/8', '::1/128', '::/128', '::ffff:0:0/96', '0.0.0.0/8', '169.254.0.0/16', 'fe80::/10'])) {
                 return 'URL webhook tidak boleh menuju server ini sendiri.';
+            }
+            if (!$lanAllowed && IpUtils::checkIp($ip, ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', 'fc00::/7'])) {
+                return 'URL webhook tidak boleh menuju jaringan lokal. Bila memang perlu, daftarkan host-nya di API_WEBHOOK_LAN_HOSTS pada .env server.';
             }
         }
         return null;
+    }
+
+    /** Semua alamat IPv4 & IPv6 sebuah host. @return list<string> */
+    private static function resolveHost(string $host): array
+    {
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return [$host];
+        }
+        if (app()->environment('testing')) {
+            return [];
+        }
+        return array_merge(gethostbynamel($host) ?: [], array_column(@dns_get_record($host, DNS_AAAA) ?: [], 'ipv6'));
     }
 }

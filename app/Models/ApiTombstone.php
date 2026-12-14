@@ -9,7 +9,7 @@ class ApiTombstone extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['resource', 'record_id', 'pc_id', 'is_secret', 'deleted_at'];
+    protected $fillable = ['resource', 'record_id', 'pc_id', 'is_secret', 'is_reclassified', 'deleted_at'];
 
-    protected $casts = ['deleted_at' => 'datetime', 'is_secret' => 'boolean'];
+    protected $casts = ['deleted_at' => 'datetime', 'is_secret' => 'boolean', 'is_reclassified' => 'boolean'];
 }

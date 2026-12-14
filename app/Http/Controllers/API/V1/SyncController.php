@@ -128,9 +128,8 @@ class SyncController extends Controller
         if ($since) {
             $q->where('deleted_at', '>=', $since);
         }
-        if (!$client->include_secret) {
-            $q->where('is_secret', false);
-        }
+        // Surat yang berubah jadi RAHASIA hanya "terhapus" bagi klien yang tidak boleh melihat RAHASIA.
+        $q->where($client->include_secret ? 'is_reclassified' : 'is_secret', false);
         if (in_array('storage-items', $resources, true)) {
             $pcIds = $client->pcIds();
             $q->where(fn ($w) => $w->where('resource', '!=', 'storage-items')->orWhereIn('pc_id', $pcIds ?: [0]));

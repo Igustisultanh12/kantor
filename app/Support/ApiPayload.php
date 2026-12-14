@@ -176,12 +176,16 @@ class ApiPayload
 
     // ---------------------------------------------------------------- Pengajuan SC
 
-    public static function scSubmission(ScSubmission $s): array
+    /**
+     * Kode lacak & resi membuka PDF pratinjau SC di halaman publik /tracking-sc tanpa login,
+     * jadi hanya dikirim ke klien yang memang boleh mengunduh berkas.
+     */
+    public static function scSubmission(ScSubmission $s, ApiClient $client): array
     {
         return [
             'id' => $s->id,
-            'tracking_code' => $s->tracking_code,
-            'nomor_resi' => $s->nomor_resi,
+            'tracking_code' => $client->include_files ? $s->tracking_code : null,
+            'nomor_resi' => $client->include_files ? $s->nomor_resi : null,
             'kategori_sc' => $s->kategori_sc,
             'tipe_permohonan' => $s->tipe_permohonan,
             'nama' => $s->nama,

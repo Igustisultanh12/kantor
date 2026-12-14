@@ -8,6 +8,7 @@ use App\Models\Letter;
 use App\Models\LetterLog;
 use App\Models\ScSubmission;
 use App\Models\Skhpp;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
@@ -32,6 +33,8 @@ class ApiTombstones
     {
         Letter::deleted(fn (Letter $m) => self::record('letters', $m->id, null, ApiPayload::letterIsSecret($m)));
         LetterLog::deleted(fn (LetterLog $m) => self::record('letter-numbers', $m->id, null, ApiPayload::letterNumberIsSecret($m)));
+        Letter::updated(fn (Letter $m) => self::reclassify('letters', $m, ApiPayload::letterIsSecret(...)));
+        LetterLog::updated(fn (LetterLog $m) => self::reclassify('letter-numbers', $m, ApiPayload::letterNumberIsSecret(...)));
         Skhpp::deleted(fn (Skhpp $m) => self::record('skhpp', $m->id));
         ScSubmission::deleted(fn (ScSubmission $m) => self::record('sc-submissions', $m->id));
         Backup::deleted(fn (Backup $m) => self::record('storage-items', $m->id, $m->pc_id));
@@ -60,6 +63,30 @@ class ApiTombstones
         } catch (\Throwable $e) {
             // Penghapusan data utama tidak boleh gagal karena catatan sinkron.
             Log::warning('[API_V1] Gagal mencatat data terhapus: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Surat biasa yang menjadi RAHASIA "terhapus" bagi klien tanpa izin RAHASIA, agar salinannya ikut dibuang.
+     * Klien berizin RAHASIA tidak melihat catatan ini (datanya masih ada). Bila kembali biasa, catatan ditarik.
+     *
+     * @param callable(Model): bool $isSecret
+     */
+    private static function reclassify(string $resource, Model $m, callable $isSecret): void
+    {
+        // Saat event "updated", getRawOriginal() masih berisi nilai sebelum diubah.
+        $before = (new ($m::class))->setRawAttributes($m->getRawOriginal());
+        $now = $isSecret($m);
+        if ($isSecret($before) === $now || !self::ready()) {
+            return;
+        }
+        try {
+            ApiTombstone::where('resource', $resource)->where('record_id', $m->getKey())->where('is_reclassified', true)->delete();
+            if ($now) {
+                ApiTombstone::create(['resource' => $resource, 'record_id' => $m->getKey(), 'is_secret' => false, 'is_reclassified' => true, 'deleted_at' => now()]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[API_V1] Gagal mencatat perubahan klasifikasi: ' . $e->getMessage());
         }
     }
 

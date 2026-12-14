@@ -52,7 +52,7 @@ curl -H "Authorization: Bearer $SISINDEN_KEY" https://sisinden.my.id/api/v1/ping
 | `storage.write` | Unggah, buat folder, ganti nama, pindah |
 | `storage.delete` | Hapus berkas/folder |
 
-Pengaturan tambahan per aplikasi (diatur Admin): **berkas** (boleh unduh PDF surat / naskah & foto SKHPP),
+Pengaturan tambahan per aplikasi (diatur Admin): **berkas** (boleh unduh PDF surat / naskah & foto SKHPP; tanpa izin ini `tracking_code` dan `nomor_resi` pengajuan SC bernilai `null`),
 **surat RAHASIA** (bila tidak diizinkan, surat/nomor yang klasifikasinya bukan "biasa" tidak terlihat sama sekali),
 **batas IP**, **masa berlaku**, dan **penyimpanan PC** mana saja yang boleh diakses.
 
@@ -93,7 +93,7 @@ Semua kesalahan berbentuk:
 | `GET /skhpp/{id}/photos/{1\|2}` | Pas foto |
 | `GET /sc-submissions` · `/{id}` · `/ids` | Pengajuan SC beserta riwayat tahap |
 | `GET /changes?since=` | Modul mana yang berubah sejak waktu tertentu |
-| `GET /deleted?since=&resource=` | Data yang dihapus |
+| `GET /deleted?since=&resource=` | Data yang dihapus, termasuk surat/nomor yang berubah menjadi RAHASIA bila aplikasi Anda tidak berizin RAHASIA |
 
 ### Paginasi & incremental
 
@@ -182,6 +182,8 @@ curl -H "Authorization: Bearer $SISINDEN_KEY" \
 4. Potongan selain terakhir dijawab `{"status":"chunk_saved"}`. Potongan terakhir dijawab **201** dengan item yang tersimpan.
 5. Bila ada potongan yang belum sampai, potongan terakhir dijawab 422 `missing_chunk` (potongan lain tetap disimpan):
    kirim ulang potongan yang hilang lalu potongan terakhir lagi. Potongan yang tertinggal lebih dari 24 jam dibuang.
+6. Total potongan tidak boleh melebihi `file_size`, dan semua unggahan yang belum selesai tidak boleh melebihi sisa kuota
+   (422 `chunk_too_large`). Batalkan unggahan yang tidak dilanjutkan dengan `DELETE /storage/uploads/{upload_id}`.
 
 Aturan unggah sama dengan web SISINDEN: ekstensi berbahaya (php, exe, bat, sh, js, dll, jar, ...) ditolak, isi berkas
 diperiksa (magic bytes, ekstensi ganda, polyglot), dan kuota PC tidak boleh terlampaui. Bila `sha256` dikirim dan tidak
@@ -216,6 +218,7 @@ X-Sisinden-Signature: sha256=3b1f...
 - Modul: `letters`, `skhpp`, `sc`, `storage`. **Isi data tidak dikirim**: tarik sendiri dengan `updated_since`.
 - Perubahan beruntun dalam 30 detik digabung menjadi satu kiriman.
 - Jawab dengan HTTP 2xx dalam 5 detik. Selain itu dicoba ulang setelah 1, 5, 15, 60, dan 240 menit, lalu dianggap gagal.
+- URL wajib HTTPS dan tidak boleh menuju jaringan lokal, kecuali host-nya didaftarkan di server SISINDEN (`API_WEBHOOK_LAN_HOSTS`).
 - Tombol "Kirim uji" di halaman Admin mengirim `"event":"ping"`.
 
 **Periksa tanda tangan** dengan rahasia webhook (`whsec_...`, diberikan Admin sekali), dan tolak timestamp yang terlalu lama (mis. > 5 menit):
@@ -241,4 +244,4 @@ $ok = hash_equals('sha256=' . hash_hmac('sha256', $timestamp . '.' . $body, $sec
 - Simpan kunci API dan rahasia webhook di server Anda (variabel lingkungan / brankas rahasia), jangan di aplikasi
   HP/browser atau repositori kode.
 - Minta Admin membatasi IP aplikasi Anda bila alamatnya tetap.
-- Seluruh permintaan tercatat (waktu, path, status, IP) dan bisa dilihat Admin.
+- Permintaan dengan kunci Anda tercatat (waktu, path, status, IP), termasuk yang ditolak, dan bisa dilihat Admin.

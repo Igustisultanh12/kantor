@@ -27,6 +27,7 @@ class ApiClientSettingsTest extends TestCase
             $t->unsignedBigInteger('current_usage')->default(0); $t->unsignedBigInteger('max_quota')->default(0); $t->timestamps();
         });
         (require database_path('migrations/2026_12_10_100000_create_api_integration_tables.php'))->up();
+        (require database_path('migrations/2026_12_14_100000_add_is_reclassified_to_api_tombstones_table.php'))->up();
     }
 
     private function admin()

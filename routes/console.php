@@ -37,3 +37,6 @@ Artisan::command('api:prune', function () {
 
 Schedule::command('api:webhooks-retry')->everyMinute()->withoutOverlapping()->name('api-webhooks-retry');
 Schedule::command('api:prune')->dailyAt('02:30')->name('api-prune');
+
+// Potongan unggahan (web & API) yang tertinggal lebih dari 24 jam.
+Schedule::call(fn () => \App\Services\BackupStorageService::cleanupAllStaleChunks())->hourly()->name('cleanup-stale-chunks');

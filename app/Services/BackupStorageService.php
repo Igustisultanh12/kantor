@@ -110,6 +110,33 @@ class BackupStorageService
         return storage_path('app/chunks/' . $owner . '/' . $uploadId);
     }
 
+    /**
+     * Potongan yang benar-benar diterima tidak boleh melebihi ukuran berkas yang diakui pengirim, dan total
+     * potongan tertunda milik pengunggah tidak boleh melebihi $maxPending (sisa kuotanya). Tanpa ini, pengirim
+     * bisa mengaku berkasnya kecil lalu memenuhi disk server.
+     */
+    public function assertChunkFits(string $owner, string $chunkDir, int $chunkIndex, int $chunkBytes, int $declaredSize, int $maxPending): void
+    {
+        $replaced = 'chunk_' . sprintf('%05d', $chunkIndex) . '.part';
+        $thisUpload = $allUploads = $chunkBytes;
+        clearstatcache();
+        foreach (glob(storage_path('app/chunks/' . $owner) . '/*/*.part') ?: [] as $part) {
+            $sameUpload = basename(dirname($part)) === basename($chunkDir);
+            if ($sameUpload && basename($part) === $replaced) {
+                continue; // potongan ini sedang dikirim ulang
+            }
+            $bytes = (int) @filesize($part);
+            $allUploads += $bytes;
+            $thisUpload += $sameUpload ? $bytes : 0;
+        }
+        if ($thisUpload > $declaredSize) {
+            throw new StorageException('Total potongan melebihi file_size yang dikirim.');
+        }
+        if ($allUploads > $maxPending) {
+            throw new StorageException('Potongan unggahan yang belum selesai melebihi sisa kuota. Selesaikan atau batalkan unggahan lain dahulu.');
+        }
+    }
+
     /** Simpan satu potongan. Mengembalikan true bila ini potongan terakhir (siap digabung). */
     public function saveChunk(string $chunkDir, int $chunkIndex, int $totalChunks, string $uploadedPath): bool
     {
@@ -188,6 +215,14 @@ class BackupStorageService
                 }
             }
         } catch (\Throwable) {
+        }
+    }
+
+    /** Bersihkan potongan basi milik semua pengunggah (penjadwal), termasuk yang tidak pernah mengunggah lagi. */
+    public static function cleanupAllStaleChunks(): void
+    {
+        foreach (glob(storage_path('app/chunks') . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+            self::cleanupStaleChunks(basename($dir));
         }
     }
 

@@ -246,6 +246,15 @@ class StorageController extends Controller
         $dir = BackupStorageService::chunkDir($owner, $data['upload_id']);
         BackupStorageService::cleanupStaleChunks($owner);
 
+        // Batas potongan tertunda = sisa kuota semua PC yang boleh dipakai klien ini.
+        $maxPending = (int) Pc::whereIn('id', ApiSync::client($request)->pcIds())->get()
+            ->sum(fn ($p) => max(0, (int) $p->max_quota - (int) $p->current_usage));
+        try {
+            $this->storage->assertChunkFits($owner, $dir, $index, (int) $request->file('chunk')->getSize(), (int) $data['file_size'], $maxPending);
+        } catch (StorageException $e) {
+            return ApiClientAuth::error(422, 'chunk_too_large', $e->getMessage());
+        }
+
         if (!$this->storage->saveChunk($dir, $index, $total, $request->file('chunk')->getRealPath())) {
             return response()->json([
                 'status' => 'chunk_saved',

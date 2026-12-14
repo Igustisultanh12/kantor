@@ -56,6 +56,11 @@ return [
         'max_accuracy_m' => env('ATTENDANCE_MAX_ACCURACY_M', 150),
     ],
 
+    // Host webhook API Integrasi yang boleh berada di jaringan lokal, dipisah koma. Kosong = LAN ditolak.
+    'api_webhook' => [
+        'lan_hosts' => array_values(array_filter(array_map(fn ($h) => strtolower(trim($h)), explode(',', (string) env('API_WEBHOOK_LAN_HOSTS', ''))))),
+    ],
+
     // Token integrasi portal PESS (wajib diisi di .env produksi; tanpa nilai bawaan).
     'pess' => [
         'token' => env('PESS_API_TOKEN'),

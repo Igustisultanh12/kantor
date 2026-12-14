@@ -144,13 +144,14 @@ class DataController extends Controller
 
     public function scIndex(Request $request): JsonResponse
     {
-        return ApiSync::page(ScSubmission::query()->with('logs'), $request, fn (ScSubmission $s) => ApiPayload::scSubmission($s));
+        $client = ApiSync::client($request);
+        return ApiSync::page(ScSubmission::query()->with('logs'), $request, fn (ScSubmission $s) => ApiPayload::scSubmission($s, $client));
     }
 
-    public function sc(int $id): JsonResponse
+    public function sc(Request $request, int $id): JsonResponse
     {
         $s = ScSubmission::with('logs')->find($id);
-        return $s ? $this->one(ApiPayload::scSubmission($s)) : $this->notFound();
+        return $s ? $this->one(ApiPayload::scSubmission($s, ApiSync::client($request))) : $this->notFound();
     }
 
     public function scIds(): JsonResponse
