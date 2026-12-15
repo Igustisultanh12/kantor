@@ -31,6 +31,24 @@ const roleLabels = {
     anggotasintel: 'ANGGOTA SINTEL'
 };
 
+// Gaya bersama semua modal & formulir di halaman ini (selaras dengan tampilan Nova).
+const ui = {
+    overlay: 'fixed inset-0 z-[100] bg-slate-900/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 overflow-y-auto',
+    panel: 'bg-white w-full rounded-2xl shadow-xl border border-slate-200 my-auto flex flex-col',
+    head: 'flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-100',
+    title: 'text-base font-bold text-slate-900',
+    sub: 'text-xs text-slate-500 mt-0.5',
+    body: 'px-6 py-5',
+    foot: 'flex flex-wrap items-center justify-end gap-2 px-6 py-4 border-t border-slate-100 bg-slate-50/60 rounded-b-2xl',
+    close: 'w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer',
+    label: 'block text-xs font-semibold text-slate-600 mb-1',
+    input: 'w-full rounded-xl border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-blue-500',
+    btn: 'inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
+    primary: 'bg-blue-600 hover:bg-blue-700 text-white',
+    secondary: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+    danger: 'border border-rose-200 bg-white text-rose-600 hover:bg-rose-50',
+};
+
 // State Management
 // --- FITUR DETAIL PERSONEL & MATRIKS HAK AKSES ---
 const showDetailModal = ref(false);
@@ -569,6 +587,16 @@ const ACCESS_FLAGS = [
     { key: 'is_developer', label: 'Pengembang Sistem', desc: 'Hak setara Admin di seluruh modul.' },
 ];
 
+// Hak akses yang bisa dinyalakan/dimatikan di modal Detail (fungsi dipanggil saat render, setelah semua didefinisikan).
+const detailToggles = () => [
+    { key: 'can_manage_koperasi', label: 'Pengurus Simpan Pinjam', desc: 'Verifikasi pinjaman, angsuran, kas & kuitansi koperasi.', fn: toggleKoperasiAccess },
+    { key: 'can_access_technical_cash', label: 'Buku Kas Unit Teknis', desc: 'Pencatatan arus kas operasional unit teknis.', fn: toggleTechnicalCashAccess },
+    { key: 'can_access_mitra', label: 'Modul Keuangan Mitra', desc: 'Verifikasi & pencatatan pembayaran kontribusi mitra.', fn: toggleMitraAccess },
+    { key: 'can_access_ibu_beti', label: 'Rekening Ibu Beti', desc: 'Mutasi kas & laporan Rekening Ibu Beti.', fn: toggleIbuBetiAccess },
+    { key: 'mfa_enabled', label: 'OTP WhatsApp saat login', desc: 'Wajib memasukkan kode 6 digit dari WhatsApp saat login.', fn: toggleMfaAccess },
+    ...ACCESS_FLAGS.map((f) => ({ ...f, fn: (u) => toggleAccessFlag(u, f) })),
+];
+
 const toggleAccessFlag = (user, flag) => {
     if (!user) return;
     const prev = Boolean(user[flag.key]);
@@ -766,50 +794,41 @@ onUnmounted(() => {
         <div class="space-y-6 font-sans">
             
             <!-- Page Header Card -->
-            <div class="bg-white p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl shadow-xs border border-[#E2E8F0] flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div class="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-[#E2E8F0] shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h2 class="font-extrabold text-lg sm:text-xl text-slate-900 uppercase tracking-tight">Otoritas Akses Personel</h2>
-                    <p class="text-xs text-slate-500 font-semibold mt-0.5">Manajemen Pengguna, Peran Otoritas, & Verifikasi Akses Sistem</p>
+                    <h2 class="font-extrabold text-lg text-slate-900">Otoritas Akses Personel</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Kelola akun personel, peran, aktivasi, dan hak akses fitur.</p>
                 </div>
-                
-                <div class="flex flex-wrap gap-2 sm:gap-3 w-full md:w-auto">
-                    <button @click="openPreview" class="px-4 py-2.5 bg-slate-50 border border-slate-200 text-slate-700 rounded-2xl font-extrabold text-xs uppercase shadow-xs hover:bg-slate-100 transition">
-                        Pratinjau Rekap
-                    </button>
-                    <a :href="route('users.print-token-pdf')" target="_blank" class="px-4 py-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-2xl font-extrabold text-xs uppercase shadow-xs hover:bg-emerald-100 transition flex items-center gap-1.5">
-                        <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                        <span>Cetak Token PDF</span>
+
+                <div class="flex flex-wrap gap-2 w-full md:w-auto">
+                    <button type="button" :class="[ui.btn, ui.secondary]" @click="openPreview">Pratinjau rekap</button>
+                    <a :href="route('users.print-token-pdf')" target="_blank" rel="noopener" :class="[ui.btn, ui.secondary]">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z" /></svg>
+                        Cetak token PDF
                     </a>
-                    <button @click="openBulkModal" class="px-4 py-2.5 bg-indigo-600 text-white rounded-2xl font-extrabold text-xs uppercase shadow-md shadow-indigo-500/20 hover:bg-indigo-700 transition flex items-center gap-1.5">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
-                        <span>+ Tambah Banyak (Bulk)</span>
+                    <button type="button" :class="[ui.btn, ui.secondary]" @click="openBulkModal">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                        Tambah banyak
                     </button>
-                    <button @click="showAddModal = true" class="px-4 py-2.5 bg-blue-600 text-white rounded-2xl font-extrabold text-xs uppercase shadow-md shadow-blue-500/20 hover:bg-blue-700 transition">
-                        + Tambah Personel
+                    <button type="button" :class="[ui.btn, ui.primary]" @click="showAddModal = true">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+                        Tambah personel
                     </button>
                 </div>
             </div>
 
             <!-- BANNER ANTREAN PERSONEL DARI SP JAGA -->
-            <div v-if="pendingSpPersonnel && pendingSpPersonnel.length > 0" class="p-6 rounded-3xl bg-amber-50 border border-amber-300 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                <div class="space-y-1">
-                    <div class="flex items-center gap-2">
-                        <span class="px-3 py-1 bg-amber-400 text-slate-950 font-black text-[10px] uppercase rounded-full tracking-wider">
-                            Antrean Personel SP Jaga
-                        </span>
-                        <span class="text-xs font-bold text-slate-800">{{ pendingSpPersonnel.length }} Personel Belum Terdaftar</span>
-                    </div>
-                    <p class="text-xs text-slate-600 font-medium max-w-2xl">
-                        Ditemukan data nama, pangkat, & NRP dari dokumen SP Jaga Siaga Sintel yang belum ada di database. Klik tombol di samping untuk memuat seluruhnya ke antrean pendaftaran masal (Bulk) dan tinggal memasukkan nomor WhatsApp saja.
+            <div v-if="pendingSpPersonnel && pendingSpPersonnel.length > 0" class="p-5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div>
+                    <p class="text-sm font-semibold text-slate-900">
+                        {{ pendingSpPersonnel.length }} personel dari SP Jaga belum terdaftar
+                    </p>
+                    <p class="text-xs text-slate-600 mt-0.5 max-w-2xl">
+                        Nama, pangkat, dan NRP ditemukan di dokumen SP Jaga Siaga Sintel tetapi belum punya akun. Muat ke pendaftaran masal, lalu cukup lengkapi nomor WhatsApp.
                     </p>
                 </div>
-
-                <button 
-                    @click="loadPendingSpPersonnel"
-                    type="button"
-                    class="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs uppercase tracking-wider rounded-2xl transition shadow-md shadow-amber-500/20 active:scale-[0.98] shrink-0 cursor-pointer"
-                >
-                    + Muat {{ pendingSpPersonnel.length }} Personel ke Bulk
+                <button type="button" :class="[ui.btn, 'shrink-0 bg-amber-500 hover:bg-amber-600 text-slate-950']" @click="loadPendingSpPersonnel">
+                    Muat {{ pendingSpPersonnel.length }} personel
                 </button>
             </div>
 
@@ -975,606 +994,308 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <div v-if="showPreview" class="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-            <div class="bg-white rounded-[2.5rem] shadow-2xl max-w-6xl w-full h-[90vh] overflow-hidden flex flex-col">
-                <div class="p-6 border-b flex justify-between items-center bg-gray-50">
-                    <div class="flex items-center gap-3">
-                        <div class="h-8 w-8 bg-indigo-600 rounded-full flex items-center justify-center text-white text-xs font-black italic">PDF</div>
-                        <h3 class="font-black text-gray-800 uppercase text-xs tracking-widest">Personnel Report Preview (Landscape)</h3>
+        <!-- MODAL PRATINJAU REKAP -->
+        <div v-if="showPreview" :class="[ui.overlay, 'z-[200]']" role="dialog" aria-modal="true" aria-label="Pratinjau rekap personel">
+            <div :class="[ui.panel, 'max-w-6xl h-[90vh]']">
+                <div :class="ui.head">
+                    <div>
+                        <h3 :class="ui.title">Pratinjau rekap personel</h3>
+                        <p :class="ui.sub">Kertas A4 mendatar</p>
                     </div>
-                    <button @click="showPreview = false" class="text-gray-400 hover:text-red-500 font-black text-2xl">&times;</button>
+                    <button type="button" :class="ui.close" aria-label="Tutup" @click="showPreview = false">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
                 </div>
-                <div class="flex-1 overflow-y-auto bg-gray-700 p-4 md:p-10 flex justify-center items-start">
-                    <img :src="previewImage" class="shadow-2xl border border-gray-400 bg-white max-w-full h-auto" />
+                <div class="flex-1 overflow-y-auto bg-slate-100 p-4 md:p-8 flex justify-center items-start">
+                    <img :src="previewImage" alt="Pratinjau rekap personel" class="shadow-lg border border-slate-200 bg-white max-w-full h-auto" />
                 </div>
-                <div class="p-6 border-t bg-gray-50 flex justify-end gap-3">
-                    <button @click="showPreview = false" class="px-6 py-2.5 text-[10px] font-black uppercase text-gray-500">Batal</button>
-                    <button @click="downloadPDF(); showPreview = false" class="px-8 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg">Download PDF Rekap</button>
-                </div>
-            </div>
-        </div>
-
-        <div v-if="showAddModal" class="fixed inset-0 bg-indigo-950/20 backdrop-blur-md flex items-center justify-center z-[100] p-6">
-            <div class="bg-white w-full max-w-xl rounded-[2.5rem] shadow-2xl p-10 animate-in zoom-in duration-200">
-                <h3 class="text-sm font-black text-indigo-950 uppercase mb-8 border-l-4 border-indigo-600 pl-4 italic">Registrasi Akun Personel Baru</h3>
-                <form @submit.prevent="submitAdd" class="space-y-4">
-                    <div class="grid grid-cols-2 gap-4">
-                        <div class="col-span-2">
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">Nama Lengkap</label>
-                            <input v-model="addForm.name" type="text" placeholder="MASUKKAN NAMA" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-black uppercase focus:ring-2 focus:ring-indigo-600" required />
-                        </div>
-                        <div>
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">Pangkat</label>
-                            <input v-model="addForm.pangkat" type="text" placeholder="SERDA" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-black uppercase focus:ring-2 focus:ring-indigo-600" required />
-                        </div>
-                        <div>
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">NRP</label>
-                            <input v-model="addForm.nrp" type="text" placeholder="IDENTITAS" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-black focus:ring-2 focus:ring-indigo-600" required />
-                        </div>
-
-                        <div class="col-span-2">
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">Otoritas Akses (Role)</label>
-                            <select v-model="addForm.role" class="w-full bg-indigo-50 border-none rounded-2xl p-4 text-[11px] font-black uppercase focus:ring-2 focus:ring-indigo-600">
-                                <option value="anggotasintel">ANGGOTA SINTEL</option>
-                                <option value="personel">PERSONEL SATUAN</option>
-                                <option value="staf">STAF ADMINISTRASI</option>
-                                <option value="komandan">KOMANDAN (APPROVER)</option>
-                                <option value="admin">ADMINISTRATOR SISTEM</option>
-                                <option value="wadan">WAKIL KOMANDAN</option>
-                                <option value="pasops">PASOPS</option>
-                                <option value="danunit1">DAN UNIT I / LID</option>
-                                <option value="danunit2">DAN UNIT II / PAMGAL</option>
-                                <option value="danunitteknis">DAN UNIT TEKNIS</option>
-                                <option value="kaurmintel">KAUR MINTEL</option>
-                                <option value="paurset">PAUR SET</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <div class="flex items-center justify-between ml-2">
-                                <label class="text-[9px] font-black text-gray-400 uppercase">Email</label>
-                                <span class="text-[8px] font-extrabold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md uppercase tracking-wider">Otomatis Terisi</span>
-                            </div>
-                            <input 
-                                v-model="addForm.email" 
-                                @input="isEmailManuallyEdited = true"
-                                type="email" 
-                                placeholder="otomatis dari NRP/Nama" 
-                                class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-bold focus:ring-2 focus:ring-indigo-600" 
-                                required 
-                            />
-                        </div>
-                        <div>
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">WhatsApp</label>
-                            <input v-model="addForm.phone" type="text" placeholder="0812XXXXXXXX" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-black focus:ring-2 focus:ring-indigo-600" required />
-                        </div>
-                        <div class="col-span-2 pt-2 border-t border-gray-100 flex items-center justify-between">
-                            <div>
-                                <label class="text-[9px] font-black text-gray-700 uppercase flex items-center gap-1.5">
-                                    <svg class="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                    M2F OTP WhatsApp (Login 2 Langkah)
-                                </label>
-                                <p class="text-[8.5px] text-gray-400 font-medium">Wajibkan verifikasi OTP WhatsApp dinas saat login ke sistem</p>
-                            </div>
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" v-model="addForm.mfa_enabled" class="sr-only peer">
-                                <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="bg-indigo-50 p-4 rounded-2xl border border-indigo-100 mt-4 text-center">
-                        <p class="text-[9px] text-indigo-600 font-bold uppercase leading-relaxed italic">Sistem akan otomatis mengirimkan password dan detail jabatan ke WhatsApp personel.</p>
-                    </div>
-                    <div class="flex gap-4 pt-4">
-                        <button type="button" @click="showAddModal = false" class="flex-1 py-4 text-[9px] font-black text-gray-400 uppercase transition-all hover:text-indigo-600">Batal</button>
-                        <button type="submit" :disabled="addForm.processing" class="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl text-[9px] font-black uppercase shadow-xl hover:bg-indigo-700 active:scale-95 transition-all">BUAT AKUN & KIRIM WA</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <div v-if="showEditModal" class="fixed inset-0 bg-indigo-950/20 backdrop-blur-md flex items-center justify-center z-[100] p-6">
-            <div class="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl p-10 animate-in zoom-in duration-200">
-                <h3 class="text-sm font-black text-indigo-950 uppercase mb-8 border-l-4 border-indigo-600 pl-4 italic">Update Data Personel</h3>
-                <form @submit.prevent="submitEdit" class="space-y-4">
-                    <div class="grid grid-cols-2 gap-4">
-                        <div class="col-span-2">
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">Nama Lengkap</label>
-                            <input v-model="editForm.name" type="text" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-black focus:ring-2 focus:ring-indigo-500" />
-                        </div>
-                        <div>
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">Pangkat</label>
-                            <input v-model="editForm.pangkat" type="text" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-black uppercase focus:ring-2 focus:ring-indigo-500" />
-                        </div>
-                        <div>
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">NRP</label>
-                            <input v-model="editForm.nrp" type="text" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-black focus:ring-2 focus:ring-indigo-500" />
-                        </div>
-                        <div class="col-span-2">
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">Email</label>
-                            <input v-model="editForm.email" type="email" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-bold focus:ring-2 focus:ring-indigo-500" />
-                        </div>
-                        <div class="col-span-2">
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">WhatsApp</label>
-                            <input v-model="editForm.phone" type="text" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-bold focus:ring-2 focus:ring-indigo-500" />
-                        </div>
-                        <div class="col-span-2 pt-2 border-t border-gray-100">
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2 flex items-center gap-1.5">
-                                <svg class="w-3 h-3 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
-                                Password Baru (Opsional - Kosongkan jika tidak diubah)
-                            </label>
-                            <input v-model="editForm.password" type="password" placeholder="Ketik password baru jika ingin mengubah..." class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[11px] font-bold focus:ring-2 focus:ring-indigo-500 mt-1" autocomplete="new-password" />
-                        </div>
-                        <div class="col-span-2 pt-2 border-t border-gray-100 flex items-center justify-between">
-                            <div>
-                                <label class="text-[9px] font-black text-gray-700 uppercase flex items-center gap-1.5">
-                                    <svg class="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                    M2F OTP WhatsApp (Login 2 Langkah)
-                                </label>
-                                <p class="text-[8.5px] text-gray-400 font-medium">Kirim kode OTP ke nomor WhatsApp personel saat autentikasi login</p>
-                            </div>
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" v-model="editForm.mfa_enabled" class="sr-only peer">
-                                <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
-                            </label>
-                        </div>
-                    </div>
-                    <div class="flex gap-4 pt-4">
-                        <button type="button" @click="showEditModal = false" class="flex-1 py-4 text-[9px] font-black text-gray-400 uppercase">Tutup</button>
-                        <button type="submit" :disabled="editForm.processing" class="flex-[2] py-4 bg-gray-900 text-white rounded-2xl text-[9px] font-black uppercase shadow-xl hover:bg-indigo-600 transition-all">Update Personel</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <div v-if="showPasswordModal" class="fixed inset-0 bg-indigo-950/20 backdrop-blur-md flex items-center justify-center z-[100] p-6">
-            <div class="bg-white w-full max-w-sm rounded-[2.5rem] shadow-2xl border border-indigo-50 p-10 animate-in fade-in zoom-in duration-300">
-                <div class="text-center mb-8">
-                    <div class="h-16 w-16 bg-rose-50 text-rose-600 rounded-3xl flex items-center justify-center text-2xl mx-auto mb-4 animate-bounce"></div>
-                    <h3 class="text-sm font-black text-indigo-950 uppercase tracking-[0.1em]">Otoritas Admin</h3>
-                    <p class="text-[9px] text-gray-400 font-bold uppercase mt-2 italic">Konfirmasi password untuk merubah izin akses</p>
-                </div>
-                <div class="space-y-6">
-                    <input v-model="form.password" type="password" placeholder="PASSWORD ADMIN" @keyup.enter="submitConfirmation" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-[10px] font-black text-center uppercase tracking-widest focus:ring-2 focus:ring-indigo-500" autofocus />
-                    <div class="flex gap-4">
-                        <button @click="showPasswordModal = false" class="flex-1 py-4 text-[9px] font-black text-gray-400 uppercase">Batal</button>
-                        <button @click="submitConfirmation" :disabled="form.processing" class="flex-[2] py-4 bg-indigo-600 text-white rounded-2xl text-[9px] font-black uppercase shadow-xl active:scale-95">LANJUTKAN</button>
-                    </div>
+                <div :class="ui.foot">
+                    <button type="button" :class="[ui.btn, ui.secondary]" @click="showPreview = false">Batal</button>
+                    <button type="button" :class="[ui.btn, ui.primary]" @click="downloadPDF(); showPreview = false">Unduh PDF rekap</button>
                 </div>
             </div>
         </div>
+
+        <!-- MODAL TAMBAH PERSONEL -->
+        <div v-if="showAddModal" :class="ui.overlay" role="dialog" aria-modal="true" aria-labelledby="judul-tambah">
+            <form :class="[ui.panel, 'max-w-xl']" @submit.prevent="submitAdd">
+                <div :class="ui.head">
+                    <div>
+                        <h3 id="judul-tambah" :class="ui.title">Tambah personel</h3>
+                        <p :class="ui.sub">Token aktivasi dikirim otomatis ke WhatsApp personel.</p>
+                    </div>
+                    <button type="button" :class="ui.close" aria-label="Tutup" @click="showAddModal = false">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+                <div :class="[ui.body, 'grid grid-cols-2 gap-4']">
+                    <label class="col-span-2"><span :class="ui.label">Nama lengkap</span>
+                        <input v-model="addForm.name" type="text" placeholder="Nama sesuai data dinas" :class="ui.input" required />
+                    </label>
+                    <label><span :class="ui.label">Pangkat</span>
+                        <input v-model="addForm.pangkat" type="text" placeholder="Serda" :class="ui.input" required />
+                    </label>
+                    <label><span :class="ui.label">NRP / NIP</span>
+                        <input v-model="addForm.nrp" type="text" placeholder="Nomor identitas" :class="ui.input" required />
+                    </label>
+                    <label class="col-span-2"><span :class="ui.label">Peran</span>
+                        <select v-model="addForm.role" :class="ui.input">
+                            <option v-for="(label, val) in roleLabels" :key="val" :value="val">{{ label }}</option>
+                        </select>
+                    </label>
+                    <label><span :class="[ui.label, 'flex items-center justify-between']">Email <span class="text-[11px] font-medium text-blue-600">terisi otomatis</span></span>
+                        <input v-model="addForm.email" type="email" placeholder="dari NRP / nama" :class="ui.input" required @input="isEmailManuallyEdited = true" />
+                    </label>
+                    <label><span :class="ui.label">Nomor WhatsApp</span>
+                        <input v-model="addForm.phone" type="tel" placeholder="0812xxxxxxxx" :class="ui.input" required />
+                    </label>
+                    <div class="col-span-2 flex items-center justify-between gap-4 rounded-xl border border-slate-200 px-4 py-3">
+                        <div>
+                            <p class="text-sm font-semibold text-slate-800">OTP WhatsApp saat login</p>
+                            <p class="text-xs text-slate-500">Wajib memasukkan kode dari WhatsApp setiap login.</p>
+                        </div>
+                        <button type="button" role="switch" :aria-checked="!!addForm.mfa_enabled" aria-label="OTP WhatsApp saat login" class="relative inline-flex h-6 w-11 shrink-0 rounded-full transition cursor-pointer" :class="addForm.mfa_enabled ? 'bg-blue-600' : 'bg-slate-300'" @click="addForm.mfa_enabled = !addForm.mfa_enabled">
+                            <span class="inline-block h-5 w-5 mt-0.5 rounded-full bg-white shadow transition-transform" :class="addForm.mfa_enabled ? 'translate-x-[22px]' : 'translate-x-0.5'"></span>
+                        </button>
+                    </div>
+                </div>
+                <div :class="ui.foot">
+                    <button type="button" :class="[ui.btn, ui.secondary]" @click="showAddModal = false">Batal</button>
+                    <button type="submit" :class="[ui.btn, ui.primary]" :disabled="addForm.processing">{{ addForm.processing ? 'Menyimpan...' : 'Buat akun & kirim WA' }}</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- MODAL EDIT PERSONEL -->
+        <div v-if="showEditModal" :class="ui.overlay" role="dialog" aria-modal="true" aria-labelledby="judul-edit">
+            <form :class="[ui.panel, 'max-w-xl']" @submit.prevent="submitEdit">
+                <div :class="ui.head">
+                    <div>
+                        <h3 id="judul-edit" :class="ui.title">Edit data personel</h3>
+                        <p :class="ui.sub">{{ editForm.name }}</p>
+                    </div>
+                    <button type="button" :class="ui.close" aria-label="Tutup" @click="showEditModal = false">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+                <div :class="[ui.body, 'grid grid-cols-2 gap-4']">
+                    <label class="col-span-2"><span :class="ui.label">Nama lengkap</span>
+                        <input v-model="editForm.name" type="text" :class="ui.input" />
+                    </label>
+                    <label><span :class="ui.label">Pangkat</span>
+                        <input v-model="editForm.pangkat" type="text" :class="ui.input" />
+                    </label>
+                    <label><span :class="ui.label">NRP / NIP</span>
+                        <input v-model="editForm.nrp" type="text" :class="ui.input" />
+                    </label>
+                    <label><span :class="ui.label">Email</span>
+                        <input v-model="editForm.email" type="email" :class="ui.input" />
+                    </label>
+                    <label><span :class="ui.label">Nomor WhatsApp</span>
+                        <input v-model="editForm.phone" type="tel" :class="ui.input" />
+                    </label>
+                    <label class="col-span-2"><span :class="ui.label">Kata sandi baru <span class="font-normal text-slate-400">(kosongkan bila tidak diubah)</span></span>
+                        <input v-model="editForm.password" type="password" placeholder="Biarkan kosong" :class="ui.input" autocomplete="new-password" />
+                    </label>
+                    <div class="col-span-2 flex items-center justify-between gap-4 rounded-xl border border-slate-200 px-4 py-3">
+                        <div>
+                            <p class="text-sm font-semibold text-slate-800">OTP WhatsApp saat login</p>
+                            <p class="text-xs text-slate-500">Kode dikirim ke nomor WhatsApp personel setiap login.</p>
+                        </div>
+                        <button type="button" role="switch" :aria-checked="!!editForm.mfa_enabled" aria-label="OTP WhatsApp saat login" class="relative inline-flex h-6 w-11 shrink-0 rounded-full transition cursor-pointer" :class="editForm.mfa_enabled ? 'bg-blue-600' : 'bg-slate-300'" @click="editForm.mfa_enabled = !editForm.mfa_enabled">
+                            <span class="inline-block h-5 w-5 mt-0.5 rounded-full bg-white shadow transition-transform" :class="editForm.mfa_enabled ? 'translate-x-[22px]' : 'translate-x-0.5'"></span>
+                        </button>
+                    </div>
+                </div>
+                <div :class="ui.foot">
+                    <button type="button" :class="[ui.btn, ui.secondary]" @click="showEditModal = false">Batal</button>
+                    <button type="submit" :class="[ui.btn, ui.primary]" :disabled="editForm.processing">{{ editForm.processing ? 'Menyimpan...' : 'Simpan perubahan' }}</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- MODAL KONFIRMASI KATA SANDI ADMIN (AKTIFKAN / SUSPEND) -->
+        <div v-if="showPasswordModal" :class="[ui.overlay, 'z-[110]']" role="dialog" aria-modal="true" aria-labelledby="judul-konfirmasi">
+            <form :class="[ui.panel, 'max-w-sm']" @submit.prevent="submitConfirmation">
+                <div :class="ui.head">
+                    <div>
+                        <h3 id="judul-konfirmasi" :class="ui.title">{{ selectedUser?.is_active ? 'Suspend akun' : 'Aktifkan akun' }}</h3>
+                        <p :class="ui.sub">{{ selectedUser?.name }} · masukkan kata sandi Anda untuk melanjutkan.</p>
+                    </div>
+                    <button type="button" :class="ui.close" aria-label="Tutup" @click="showPasswordModal = false">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+                <div :class="ui.body">
+                    <label><span :class="ui.label">Kata sandi admin</span>
+                        <input v-model="form.password" type="password" :class="ui.input" autocomplete="current-password" autofocus />
+                    </label>
+                    <p v-if="form.errors.password" class="text-xs text-rose-600 mt-1.5">{{ form.errors.password }}</p>
+                </div>
+                <div :class="ui.foot">
+                    <button type="button" :class="[ui.btn, ui.secondary]" @click="showPasswordModal = false">Batal</button>
+                    <button type="submit" :class="[ui.btn, selectedUser?.is_active ? 'bg-rose-600 hover:bg-rose-700 text-white' : ui.primary]" :disabled="form.processing">
+                        {{ form.processing ? 'Memproses...' : (selectedUser?.is_active ? 'Suspend' : 'Aktifkan') }}
+                    </button>
+                </div>
+            </form>
+        </div>
+
         <!-- MODAL DETAIL PERSONEL & HAK AKSES FITUR -->
-        <div v-if="showDetailModal && detailUser" class="fixed inset-0 bg-indigo-950/40 backdrop-blur-md flex items-center justify-center z-[100] p-4 sm:p-6 overflow-y-auto">
-            <div class="bg-white w-full max-w-3xl rounded-[2.5rem] shadow-2xl p-6 sm:p-8 space-y-6 animate-in zoom-in duration-200 my-auto border border-slate-100 max-h-[92vh] flex flex-col overflow-hidden">
-                
-                <!-- HEADER PROFIL (FIXED) -->
-                <div class="flex justify-between items-start border-b border-slate-100 pb-5 shrink-0">
-                    <div class="flex items-center gap-4">
-                        <div class="w-14 h-14 bg-indigo-600 text-white font-black text-xl rounded-2xl flex items-center justify-center shadow-md uppercase">
+        <div v-if="showDetailModal && detailUser" :class="ui.overlay" role="dialog" aria-modal="true" aria-labelledby="judul-detail">
+            <div :class="[ui.panel, 'max-w-3xl max-h-[92vh]']">
+                <div :class="ui.head">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-11 h-11 shrink-0 rounded-xl bg-blue-600 text-white font-bold text-lg flex items-center justify-center uppercase">
                             {{ detailUser.name ? detailUser.name.charAt(0) : 'P' }}
                         </div>
-                        <div>
-                            <h3 class="text-base font-black text-slate-900 font-sans tracking-wide uppercase">{{ detailUser.name }}</h3>
-                            <p class="text-xs text-indigo-600 font-extrabold uppercase mt-0.5">{{ detailUser.pangkat || 'BELUM DIISI' }} / NRP. {{ detailUser.nrp || '-' }}</p>
-                            <p class="text-[11px] text-slate-500 font-mono mt-0.5">{{ detailUser.email }} <span v-if="detailUser.phone" class="ml-2 font-sans font-bold text-emerald-600">WA: {{ detailUser.phone }}</span></p>
+                        <div class="min-w-0">
+                            <h3 id="judul-detail" :class="[ui.title, 'truncate']">{{ detailUser.name }}</h3>
+                            <p class="text-xs text-slate-600">{{ detailUser.pangkat || 'Pangkat belum diisi' }} · NRP {{ detailUser.nrp || '-' }} · {{ roleLabels[detailUser.role] || detailUser.role }}</p>
+                            <p class="text-xs text-slate-400 truncate">{{ detailUser.email }}<template v-if="detailUser.phone"> · WA {{ detailUser.phone }}</template></p>
                         </div>
                     </div>
-                    <button @click="showDetailModal = false" class="text-slate-400 hover:text-slate-600 font-bold text-2xl cursor-pointer">&times;</button>
-                </div>
-
-                <!-- SCROLLABLE BODY -->
-                <div class="overflow-y-auto space-y-5 pr-1 custom-scrollbar">
-
-                    <!-- STATUS AKUN & KENDALI SUSPEND / AKTIF -->
-                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3">
-                        <div>
-                            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Status Otoritas Akun:</span>
-                            <div class="flex items-center gap-2 mt-1">
-                                <span :class="getStatusClass(detailUser.is_active)" class="px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border">
-                                    {{ detailUser.is_active ? 'TERVERIFIKASI & AKTIF' : 'BELUM AKTIF / SUSPEND' }}
-                                </span>
-                                <span class="text-xs font-bold text-slate-700 uppercase">({{ roleLabels[detailUser.role] || detailUser.role }})</span>
-                            </div>
-                        </div>
-
-                        <div class="flex items-center gap-2 w-full sm:w-auto">
-                            <!-- BUTTON TOGGLE AKTIF / SUSPEND DARI DALAM MODAL -->
-                            <button 
-                                @click="startConfirmation(detailUser)"
-                                :class="detailUser.is_active ? 'bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-600 hover:text-white' : 'bg-indigo-600 hover:bg-indigo-700 text-white'"
-                                class="px-3.5 py-2 text-xs font-black uppercase rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-initial shadow-xs"
-                            >
-                                <svg v-if="detailUser.is_active" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path></svg>
-                                <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                <span>{{ detailUser.is_active ? 'SUSPEND AKUN' : 'AKTIFKAN AKUN' }}</span>
-                            </button>
-
-                            <!-- BUTTON CETAK TOKEN PDF PERORANGAN -->
-                            <button v-if="!detailUser.is_active" @click="printSingleTokenPdf(detailUser.id)" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase rounded-xl shadow-md shadow-emerald-500/20 transition flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-initial">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                                <span>Cetak Token PDF</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- MATRIKS HAK AKSES FITUR SINDEN -->
-                    <div>
-                        <div class="flex items-center justify-between mb-3">
-                            <h4 class="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                                <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-                                <span>Matriks Hak Akses Fitur Sistem:</span>
-                            </h4>
-                            <span class="text-[10px] text-indigo-600 font-black uppercase bg-indigo-50 px-2 py-0.5 rounded-md">Klik Kartu atau Sakelar untuk Mengubah Status</span>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-                            
-                            <!-- 1. PENGURUS SIMPAN PINJAM (KOPERASI) - INTERACTIVE TOGGLE CARD -->
-                            <div 
-                                @click="toggleKoperasiAccess(detailUser)"
-                                :class="detailUser.can_manage_koperasi ? 'border-violet-500 bg-violet-50/50 shadow-sm ring-2 ring-violet-500/20' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'"
-                                class="p-4 border rounded-2xl cursor-pointer transition-all duration-200 flex flex-col justify-between group select-none relative"
-                                role="button"
-                                title="Klik untuk mengaktifkan / menonaktifkan Pengurus Simpan Pinjam"
-                            >
-                                <div>
-                                    <div class="flex items-start justify-between gap-2 mb-2">
-                                        <div class="flex items-center gap-2.5">
-                                            <div :class="detailUser.can_manage_koperasi ? 'bg-violet-600 text-white shadow-sm shadow-violet-600/30' : 'bg-slate-100 text-slate-500'" class="w-8 h-8 rounded-xl flex items-center justify-center font-bold shrink-0 transition-colors">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                            </div>
-                                            <div>
-                                                <span class="font-black text-slate-900 uppercase block text-[11px] tracking-tight">Pengurus Simpan Pinjam</span>
-                                                <span class="text-[9px] text-slate-400 font-bold uppercase">Unit Koperasi SINDEN</span>
-                                            </div>
-                                        </div>
-                                        <!-- TOGGLE SWITCH VISUAL -->
-                                        <div class="flex items-center gap-1.5 shrink-0 pt-0.5">
-                                            <div :class="detailUser.can_manage_koperasi ? 'bg-violet-600' : 'bg-slate-300'" class="w-11 h-6 rounded-full p-0.5 transition-colors duration-200 ease-in-out relative">
-                                                <div :class="detailUser.can_manage_koperasi ? 'translate-x-5' : 'translate-x-0'" class="w-5 h-5 bg-white rounded-full shadow-md transform transition-transform duration-200 ease-in-out"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <p class="text-[10.5px] text-slate-500 leading-snug">Otoritas verifikasi pinjaman prajurit, pencatatan angsuran, pembukuan kas & cetak kuitansi.</p>
-                                </div>
-                                <div class="mt-3.5 pt-2.5 border-t border-slate-100/80 flex items-center justify-between">
-                                    <span class="text-[9px] text-slate-400 font-extrabold uppercase tracking-wider">Status Otoritas:</span>
-                                    <span :class="detailUser.can_manage_koperasi ? 'bg-violet-600 text-white font-black shadow-xs shadow-violet-600/30' : 'bg-slate-100 text-slate-500 font-bold'" class="px-2.5 py-1 text-[9px] rounded-lg uppercase tracking-wider transition">
-                                        {{ detailUser.can_manage_koperasi ? 'AKTIF (PENGURUS)' : 'NONAKTIF (OFF)' }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- 2. BUKU KAS UNIT TEKNIS - INTERACTIVE TOGGLE CARD -->
-                            <div 
-                                @click="toggleTechnicalCashAccess(detailUser)"
-                                :class="detailUser.can_access_technical_cash ? 'border-cyan-500 bg-cyan-50/50 shadow-sm ring-2 ring-cyan-500/20' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'"
-                                class="p-4 border rounded-2xl cursor-pointer transition-all duration-200 flex flex-col justify-between group select-none relative"
-                                role="button"
-                                title="Klik untuk mengaktifkan / menonaktifkan Kas Unit Teknis"
-                            >
-                                <div>
-                                    <div class="flex items-start justify-between gap-2 mb-2">
-                                        <div class="flex items-center gap-2.5">
-                                            <div :class="detailUser.can_access_technical_cash ? 'bg-cyan-600 text-white shadow-sm shadow-cyan-600/30' : 'bg-slate-100 text-slate-500'" class="w-8 h-8 rounded-xl flex items-center justify-center font-bold shrink-0 transition-colors">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-                                            </div>
-                                            <div>
-                                                <span class="font-black text-slate-900 uppercase block text-[11px] tracking-tight">Buku Kas Unit Teknis</span>
-                                                <span class="text-[9px] text-slate-400 font-bold uppercase">Keuangan Satuan</span>
-                                            </div>
-                                        </div>
-                                        <!-- TOGGLE SWITCH VISUAL -->
-                                        <div class="flex items-center gap-1.5 shrink-0 pt-0.5">
-                                            <div :class="detailUser.can_access_technical_cash ? 'bg-cyan-600' : 'bg-slate-300'" class="w-11 h-6 rounded-full p-0.5 transition-colors duration-200 ease-in-out relative">
-                                                <div :class="detailUser.can_access_technical_cash ? 'translate-x-5' : 'translate-x-0'" class="w-5 h-5 bg-white rounded-full shadow-md transform transition-transform duration-200 ease-in-out"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <p class="text-[10.5px] text-slate-500 leading-snug">Izin pencatatan & pembukuan arus kas debet/kredit keuangan operasional unit teknis.</p>
-                                </div>
-                                <div class="mt-3.5 pt-2.5 border-t border-slate-100/80 flex items-center justify-between">
-                                    <span class="text-[9px] text-slate-400 font-extrabold uppercase tracking-wider">Status Otoritas:</span>
-                                    <span :class="detailUser.can_access_technical_cash ? 'bg-cyan-600 text-white font-black shadow-xs shadow-cyan-600/30' : 'bg-slate-100 text-slate-500 font-bold'" class="px-2.5 py-1 text-[9px] rounded-lg uppercase tracking-wider transition">
-                                        {{ detailUser.can_access_technical_cash ? 'DIBERIKAN (AKTIF)' : 'NONAKTIF (OFF)' }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- 3. MODUL KEUANGAN MITRA - INTERACTIVE TOGGLE CARD -->
-                            <div 
-                                @click="toggleMitraAccess(detailUser)"
-                                :class="detailUser.can_access_mitra ? 'border-emerald-500 bg-emerald-50/50 shadow-sm ring-2 ring-emerald-500/20' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'"
-                                class="p-4 border rounded-2xl cursor-pointer transition-all duration-200 flex flex-col justify-between group select-none relative"
-                                role="button"
-                                title="Klik untuk mengaktifkan / menonaktifkan Modul Mitra"
-                            >
-                                <div>
-                                    <div class="flex items-start justify-between gap-2 mb-2">
-                                        <div class="flex items-center gap-2.5">
-                                            <div :class="detailUser.can_access_mitra ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/30' : 'bg-slate-100 text-slate-500'" class="w-8 h-8 rounded-xl flex items-center justify-center font-bold shrink-0 transition-colors">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-                                            </div>
-                                            <div>
-                                                <span class="font-black text-slate-900 uppercase block text-[11px] tracking-tight">Modul Keuangan Mitra</span>
-                                                <span class="text-[9px] text-slate-400 font-bold uppercase">Kerjasama Eksternal</span>
-                                            </div>
-                                        </div>
-                                        <!-- TOGGLE SWITCH VISUAL -->
-                                        <div class="flex items-center gap-1.5 shrink-0 pt-0.5">
-                                            <div :class="detailUser.can_access_mitra ? 'bg-emerald-600' : 'bg-slate-300'" class="w-11 h-6 rounded-full p-0.5 transition-colors duration-200 ease-in-out relative">
-                                                <div :class="detailUser.can_access_mitra ? 'translate-x-5' : 'translate-x-0'" class="w-5 h-5 bg-white rounded-full shadow-md transform transition-transform duration-200 ease-in-out"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <p class="text-[10.5px] text-slate-500 leading-snug">Izin verifikasi & pencatatan arus pembayaran kontribusi mitra kerja satuan.</p>
-                                </div>
-                                <div class="mt-3.5 pt-2.5 border-t border-slate-100/80 flex items-center justify-between">
-                                    <span class="text-[9px] text-slate-400 font-extrabold uppercase tracking-wider">Status Otoritas:</span>
-                                    <span :class="detailUser.can_access_mitra ? 'bg-emerald-600 text-white font-black shadow-xs shadow-emerald-600/30' : 'bg-slate-100 text-slate-500 font-bold'" class="px-2.5 py-1 text-[9px] rounded-lg uppercase tracking-wider transition">
-                                        {{ detailUser.can_access_mitra ? 'DIBERIKAN (AKTIF)' : 'NONAKTIF (OFF)' }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- 4. MODUL REKENING IBU BETI - INTERACTIVE TOGGLE CARD -->
-                            <div 
-                                @click="toggleIbuBetiAccess(detailUser)"
-                                :class="detailUser.can_access_ibu_beti ? 'border-pink-500 bg-pink-50/50 shadow-sm ring-2 ring-pink-500/20' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'"
-                                class="p-4 border rounded-2xl cursor-pointer transition-all duration-200 flex flex-col justify-between group select-none relative"
-                                role="button"
-                                title="Klik untuk mengaktifkan / menonaktifkan Rekening Ibu Beti"
-                            >
-                                <div>
-                                    <div class="flex items-start justify-between gap-2 mb-2">
-                                        <div class="flex items-center gap-2.5">
-                                            <div :class="detailUser.can_access_ibu_beti ? 'bg-pink-600 text-white shadow-sm shadow-pink-600/30' : 'bg-slate-100 text-slate-500'" class="w-8 h-8 rounded-xl flex items-center justify-center font-bold shrink-0 transition-colors">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                                            </div>
-                                            <div>
-                                                <span class="font-black text-slate-900 uppercase block text-[11px] tracking-tight">Rekening Ibu Beti</span>
-                                                <span class="text-[9px] text-slate-400 font-bold uppercase">Keuangan Khusus</span>
-                                            </div>
-                                        </div>
-                                        <!-- TOGGLE SWITCH VISUAL -->
-                                        <div class="flex items-center gap-1.5 shrink-0 pt-0.5">
-                                            <div :class="detailUser.can_access_ibu_beti ? 'bg-pink-600' : 'bg-slate-300'" class="w-11 h-6 rounded-full p-0.5 transition-colors duration-200 ease-in-out relative">
-                                                <div :class="detailUser.can_access_ibu_beti ? 'translate-x-5' : 'translate-x-0'" class="w-5 h-5 bg-white rounded-full shadow-md transform transition-transform duration-200 ease-in-out"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <p class="text-[10.5px] text-slate-500 leading-snug">Otoritas akses, pencatatan mutasi kas debet/kredit, & cetak laporan Rekening Ibu Beti.</p>
-                                </div>
-                                <div class="mt-3.5 pt-2.5 border-t border-slate-100/80 flex items-center justify-between">
-                                    <span class="text-[9px] text-slate-400 font-extrabold uppercase tracking-wider">Status Otoritas:</span>
-                                    <span :class="detailUser.can_access_ibu_beti ? 'bg-pink-600 text-white font-black shadow-xs shadow-pink-600/30' : 'bg-slate-100 text-slate-500 font-bold'" class="px-2.5 py-1 text-[9px] rounded-lg uppercase tracking-wider transition">
-                                        {{ detailUser.can_access_ibu_beti ? 'DIBERIKAN (AKTIF)' : 'NONAKTIF (OFF)' }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- 5. M2F OTP WHATSAPP (LOGIN 2 LANGKAH) - INTERACTIVE TOGGLE CARD -->
-                            <div 
-                                @click="toggleMfaAccess(detailUser)"
-                                :class="detailUser.mfa_enabled ? 'border-amber-500 bg-amber-50/50 shadow-sm ring-2 ring-amber-500/20' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'"
-                                class="p-4 border rounded-2xl cursor-pointer transition-all duration-200 flex flex-col justify-between group select-none relative"
-                                role="button"
-                                title="Klik untuk mengaktifkan / menonaktifkan M2F OTP WhatsApp"
-                            >
-                                <div>
-                                    <div class="flex items-start justify-between gap-2 mb-2">
-                                        <div class="flex items-center gap-2.5">
-                                            <div :class="detailUser.mfa_enabled ? 'bg-amber-600 text-white shadow-sm shadow-amber-600/30' : 'bg-slate-100 text-slate-500'" class="w-8 h-8 rounded-xl flex items-center justify-center font-bold shrink-0 transition-colors">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                            </div>
-                                            <div>
-                                                <span class="font-black text-slate-900 uppercase block text-[11px] tracking-tight">M2F OTP WhatsApp</span>
-                                                <span class="text-[9px] text-slate-400 font-bold uppercase">Keamanan Login 2 Langkah</span>
-                                            </div>
-                                        </div>
-                                        <!-- TOGGLE SWITCH VISUAL -->
-                                        <div class="flex items-center gap-1.5 shrink-0 pt-0.5">
-                                            <div :class="detailUser.mfa_enabled ? 'bg-amber-600' : 'bg-slate-300'" class="w-11 h-6 rounded-full p-0.5 transition-colors duration-200 ease-in-out relative">
-                                                <div :class="detailUser.mfa_enabled ? 'translate-x-5' : 'translate-x-0'" class="w-5 h-5 bg-white rounded-full shadow-md transform transition-transform duration-200 ease-in-out"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <p class="text-[10.5px] text-slate-500 leading-snug">Wajibkan verifikasi kode OTP 6-digit via WhatsApp dinas personel saat proses login akun.</p>
-                                </div>
-                                <div class="mt-3.5 pt-2.5 border-t border-slate-100/80 flex items-center justify-between">
-                                    <span class="text-[9px] text-slate-400 font-extrabold uppercase tracking-wider">Status Keamanan:</span>
-                                    <span :class="detailUser.mfa_enabled ? 'bg-amber-600 text-white font-black shadow-xs shadow-amber-600/30' : 'bg-slate-100 text-slate-500 font-bold'" class="px-2.5 py-1 text-[9px] rounded-lg uppercase tracking-wider transition">
-                                        {{ detailUser.mfa_enabled ? 'AKTIF (WA OTP WAJIB)' : 'NONAKTIF (OFF)' }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- 5b. HAK AKSES KHUSUS (pengganti pengecualian berbasis nama, audit K01) -->
-                            <div v-for="flag in ACCESS_FLAGS" :key="flag.key"
-                                @click="toggleAccessFlag(detailUser, flag)"
-                                :class="detailUser[flag.key] ? 'border-indigo-500 bg-indigo-50/50 shadow-sm ring-2 ring-indigo-500/20' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'"
-                                class="p-4 border rounded-2xl cursor-pointer transition-all duration-200 flex flex-col justify-between select-none"
-                                role="button" :title="'Klik untuk mengubah: ' + flag.label">
-                                <div class="flex items-start justify-between gap-2">
-                                    <div>
-                                        <span class="font-black text-slate-900 uppercase block text-[11px] tracking-tight">{{ flag.label }}</span>
-                                        <p class="text-[10.5px] text-slate-500 leading-snug mt-1">{{ flag.desc }}</p>
-                                    </div>
-                                    <div :class="detailUser[flag.key] ? 'bg-indigo-600' : 'bg-slate-300'" class="w-11 h-6 rounded-full p-0.5 shrink-0 transition-colors">
-                                        <div :class="detailUser[flag.key] ? 'translate-x-5' : 'translate-x-0'" class="w-5 h-5 bg-white rounded-full shadow-md transform transition-transform"></div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 6. TANDA TANGAN DIGITAL (TTE) -->
-                            <div class="p-4 bg-slate-50/60 border border-slate-200 rounded-2xl flex flex-col justify-between">
-                                <div>
-                                    <div class="flex items-start justify-between gap-2 mb-2">
-                                        <div class="flex items-center gap-2.5">
-                                            <div :class="(detailUser.role === 'admin' || detailUser.role === 'komandan') ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'" class="w-8 h-8 rounded-xl flex items-center justify-center font-bold shrink-0">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-                                            </div>
-                                            <div>
-                                                <span class="font-black text-slate-900 uppercase block text-[11px] tracking-tight">Tanda Tangan Digital (TTE)</span>
-                                                <span class="text-[9px] text-slate-400 font-bold uppercase">QR Code Kedinasan</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <p class="text-[10.5px] text-slate-500 leading-snug">Otoritas penempelan QR Code TTD kedinasan pada dokumen resmi satuan.</p>
-                                </div>
-                                <div class="mt-3.5 pt-2.5 border-t border-slate-200/60 flex items-center justify-between">
-                                    <span class="text-[9px] text-slate-400 font-extrabold uppercase tracking-wider">Peran:</span>
-                                    <span :class="(detailUser.role === 'admin' || detailUser.role === 'komandan') ? 'bg-indigo-600 text-white font-black' : 'bg-slate-200 text-slate-700 font-bold'" class="px-2.5 py-1 text-[9px] rounded-lg uppercase tracking-wider">
-                                        {{ (detailUser.role === 'admin' || detailUser.role === 'komandan') ? 'APPROVER TTD' : 'PEMOHON DOKUMEN' }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <!-- 7. AGENDA SURAT & SKHPP -->
-                            <div class="p-4 bg-slate-50/60 border border-slate-200 rounded-2xl flex flex-col justify-between">
-                                <div>
-                                    <div class="flex items-start justify-between gap-2 mb-2">
-                                        <div class="flex items-center gap-2.5">
-                                            <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold shrink-0">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                                            </div>
-                                            <div>
-                                                <span class="font-black text-slate-900 uppercase block text-[11px] tracking-tight">Agenda Surat & SKHPP</span>
-                                                <span class="text-[9px] text-slate-400 font-bold uppercase">Persuratan Kedinasan</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <p class="text-[10.5px] text-slate-500 leading-snug">Akses registrasi nomor surat dinas, buku agenda dan penerbitan SKHPP.</p>
-                                </div>
-                                <div class="mt-3.5 pt-2.5 border-t border-slate-200/60 flex items-center justify-between">
-                                    <span class="text-[9px] text-slate-400 font-extrabold uppercase tracking-wider">Fitur Standar:</span>
-                                    <span class="px-2.5 py-1 bg-emerald-100 text-emerald-800 text-[9px] font-black rounded-lg uppercase">DIBERIKAN</span>
-                                </div>
-                            </div>
-
-                            <!-- 8. PENYIMPANAN CLOUD & BACKUP PC -->
-                            <div class="p-4 bg-slate-50/60 border border-slate-200 rounded-2xl flex flex-col justify-between">
-                                <div>
-                                    <div class="flex items-start justify-between gap-2 mb-2">
-                                        <div class="flex items-center gap-2.5">
-                                            <div class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold shrink-0">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 00-9.78 2.096A4.001 4.001 0 003 15z"></path></svg>
-                                            </div>
-                                            <div>
-                                                <span class="font-black text-slate-900 uppercase block text-[11px] tracking-tight">Cloud & Backup PC</span>
-                                                <span class="text-[9px] text-slate-400 font-bold uppercase">Pangkalan Cadangan</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <p class="text-[10.5px] text-slate-500 leading-snug">Akses penyimpanan arsip digital publik dan pangkalan backup komputer PC.</p>
-                                </div>
-                                <div class="mt-3.5 pt-2.5 border-t border-slate-200/60 flex items-center justify-between">
-                                    <span class="text-[9px] text-slate-400 font-extrabold uppercase tracking-wider">Alokasi:</span>
-                                    <span class="px-2.5 py-1 bg-blue-100 text-blue-800 text-[9px] font-black rounded-lg uppercase">50 GB AKTIF</span>
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
-
-                </div>
-
-                <!-- FOOTER MODAL (FIXED) -->
-                <div class="flex justify-between items-center pt-3 border-t border-slate-100 shrink-0 gap-2 flex-wrap">
-                    <div class="flex items-center gap-2">
-                        <button @click="startEdit(detailUser)" class="px-4 py-2.5 bg-slate-100 text-slate-700 hover:bg-slate-200 font-bold text-xs uppercase rounded-xl transition flex items-center gap-1.5 cursor-pointer">
-                            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-                            <span>Ubah Profil / Peran</span>
-                        </button>
-                        <button @click="openChangePasswordModal(detailUser)" class="px-4 py-2.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white font-bold text-xs uppercase rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-indigo-200 shadow-xs" title="Ubah Password Personel Secara Langsung">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
-                            <span>Ubah Password</span>
-                        </button>
-                    </div>
-                    <button @click="showDetailModal = false" class="px-6 py-2.5 bg-indigo-600 text-white font-bold text-xs uppercase rounded-xl hover:bg-indigo-700 transition cursor-pointer shadow-md shadow-indigo-500/20">
-                        Tutup
+                    <button type="button" :class="ui.close" aria-label="Tutup" @click="showDetailModal = false">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
                 </div>
 
+                <div :class="[ui.body, 'overflow-y-auto space-y-5 custom-scrollbar']">
+                    <!-- Status akun -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-semibold text-slate-600">Status akun</span>
+                            <span v-if="detailUser.is_active" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Aktif</span>
+                            <span v-else-if="detailUser.belum_aktivasi" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Belum aktivasi</span>
+                            <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Suspend</span>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button v-if="detailUser.belum_aktivasi" type="button" :class="[ui.btn, 'h-9 bg-emerald-600 hover:bg-emerald-700 text-white']" :disabled="resendingId === detailUser.id" @click="resendActivation(detailUser)">
+                                {{ resendingId === detailUser.id ? 'Mengirim...' : 'Kirim ulang aktivasi' }}
+                            </button>
+                            <button v-if="!detailUser.is_active" type="button" :class="[ui.btn, ui.secondary, 'h-9']" @click="printSingleTokenPdf(detailUser.id)">Cetak token PDF</button>
+                            <button type="button" :class="[ui.btn, 'h-9', detailUser.is_active ? ui.danger : ui.primary]" @click="startConfirmation(detailUser)">
+                                {{ detailUser.is_active ? 'Suspend akun' : 'Aktifkan akun' }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Hak akses yang bisa diubah -->
+                    <div>
+                        <div class="flex items-baseline justify-between mb-2">
+                            <h4 class="text-sm font-semibold text-slate-900">Hak akses fitur</h4>
+                            <p class="text-xs text-slate-500">Klik kartu untuk menyalakan / mematikan</p>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <button
+                                v-for="t in detailToggles()"
+                                :key="t.key"
+                                type="button"
+                                role="switch"
+                                :aria-checked="!!detailUser[t.key]"
+                                class="text-left flex items-start justify-between gap-3 rounded-xl border px-4 py-3 transition cursor-pointer"
+                                :class="detailUser[t.key] ? 'border-blue-300 bg-blue-50/60' : 'border-slate-200 bg-white hover:bg-slate-50'"
+                                @click="t.fn(detailUser)"
+                            >
+                                <span>
+                                    <span class="block text-sm font-semibold text-slate-900">{{ t.label }}</span>
+                                    <span class="block text-xs text-slate-500 mt-0.5">{{ t.desc }}</span>
+                                </span>
+                                <span class="relative inline-flex h-6 w-11 shrink-0 rounded-full transition" :class="detailUser[t.key] ? 'bg-blue-600' : 'bg-slate-300'" aria-hidden="true">
+                                    <span class="inline-block h-5 w-5 mt-0.5 rounded-full bg-white shadow transition-transform" :class="detailUser[t.key] ? 'translate-x-[22px]' : 'translate-x-0.5'"></span>
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Akses bawaan (tidak bisa diubah di sini) -->
+                    <div>
+                        <h4 class="text-sm font-semibold text-slate-900 mb-2">Akses bawaan</h4>
+                        <dl class="rounded-xl border border-slate-200 divide-y divide-slate-100 text-sm">
+                            <div class="flex items-center justify-between gap-4 px-4 py-2.5">
+                                <dt class="text-slate-600">Tanda tangan digital (TTE)</dt>
+                                <dd class="font-semibold text-slate-900">{{ (detailUser.role === 'admin' || detailUser.role === 'komandan') ? 'Penanda tangan' : 'Pemohon dokumen' }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between gap-4 px-4 py-2.5">
+                                <dt class="text-slate-600">Agenda surat & SKHPP</dt>
+                                <dd class="font-semibold text-slate-900">Diberikan</dd>
+                            </div>
+                            <div class="flex items-center justify-between gap-4 px-4 py-2.5">
+                                <dt class="text-slate-600">Cloud & backup PC</dt>
+                                <dd class="font-semibold text-slate-900">50 GB</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
+
+                <div :class="[ui.foot, 'justify-between']">
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" :class="[ui.btn, ui.secondary]" @click="startEdit(detailUser)">Edit data</button>
+                        <button type="button" :class="[ui.btn, ui.secondary]" @click="openChangePasswordModal(detailUser)">Ubah kata sandi</button>
+                    </div>
+                    <button type="button" :class="[ui.btn, ui.primary]" @click="showDetailModal = false">Tutup</button>
+                </div>
             </div>
         </div>
+
         <!-- MODAL TAMBAH PERSONEL BANYAK (BULK) -->
-        <div v-if="showBulkModal" class="fixed inset-0 bg-indigo-950/40 backdrop-blur-md flex items-center justify-center z-[100] p-4 sm:p-6 overflow-y-auto">
-            <div class="bg-white w-full max-w-5xl rounded-[2.5rem] shadow-2xl p-6 sm:p-8 space-y-6 animate-in zoom-in duration-200 my-auto border border-slate-100">
-                <div class="flex justify-between items-center border-b border-slate-100 pb-4">
+        <div v-if="showBulkModal" :class="ui.overlay" role="dialog" aria-modal="true" aria-labelledby="judul-bulk">
+            <div :class="[ui.panel, 'max-w-6xl']">
+                <div :class="ui.head">
                     <div>
-                        <h3 class="text-base font-black text-slate-900 uppercase">PENDAFTARAN BANYAK AKUN PERSONEL (BULK)</h3>
-                        <p class="text-xs text-slate-500 font-semibold mt-0.5">Input masal data personel. Kode Verifikasi (Token Aktivasi) akan dicetak otomatis dalam format PDF Kedinasan (Tanpa Notif WA).</p>
+                        <h3 id="judul-bulk" :class="ui.title">Tambah banyak personel</h3>
+                        <p :class="ui.sub">Token aktivasi dicetak dalam PDF setelah disimpan (tanpa kirim WhatsApp). Kolom bertanda * wajib.</p>
                     </div>
-                    <button @click="showBulkModal = false" class="text-slate-400 hover:text-slate-600 font-bold text-2xl cursor-pointer">&times;</button>
-                </div>
-
-                <div class="overflow-x-auto max-h-[50vh] custom-scrollbar border border-slate-100 rounded-2xl p-2">
-                    <table class="w-full text-left text-xs border-collapse">
-                        <thead>
-                            <tr class="bg-slate-100 text-slate-700 uppercase font-black">
-                                <th class="p-3 w-10 text-center">NO</th>
-                                <th class="p-3">NAMA LENGKAP *</th>
-                                <th class="p-3 w-36">PANGKAT *</th>
-                                <th class="p-3 w-32">NRP / NIP. *</th>
-                                <th class="p-3 w-44">JABATAN *</th>
-                                <th class="p-3">EMAIL (OPSIONAL)</th>
-                                <th class="p-3 w-36">NO. WA (OPSIONAL)</th>
-                                <th class="p-3 w-12 text-center">AKSI</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="(row, idx) in bulkRows" :key="idx" class="border-b border-slate-100 hover:bg-slate-50/50">
-                                <td class="p-2 text-center font-bold text-slate-400">{{ idx + 1 }}</td>
-                                <td class="p-2">
-                                    <input v-model="row.name" type="text" placeholder="Contoh: Erwan Junaedi" class="w-full text-xs rounded-xl border-slate-200 font-bold focus:ring-indigo-500" required />
-                                </td>
-                                <td class="p-2">
-                                    <input v-model="row.pangkat" type="text" placeholder="PELTU TTG" class="w-full text-xs rounded-xl border-slate-200 font-bold focus:ring-indigo-500" required />
-                                </td>
-                                <td class="p-2">
-                                    <input v-model="row.nrp" type="text" placeholder="84025" class="w-full text-xs rounded-xl border-slate-200 font-mono font-bold focus:ring-indigo-500" required />
-                                </td>
-                                <td class="p-2">
-                                    <select v-model="row.role" class="w-full text-xs rounded-xl border-slate-200 font-bold focus:ring-indigo-500 bg-white">
-                                        <option value="anggotasintel">ANGGOTA SINTEL</option>
-                                <option value="personel">PERSONEL SATUAN</option>
-                                        <option value="staf">STAF ADMINISTRASI</option>
-                                        <option value="danunit1">DAN UNIT I / LID</option>
-                                        <option value="danunit2">DAN UNIT II / PAMGAL</option>
-                                        <option value="danunitteknis">DAN UNIT TEKNIS</option>
-                                        <option value="kaurmintel">KAUR MINTEL</option>
-                                        <option value="paurset">PAUR SET</option>
-                                        <option value="pasops">PASOPS</option>
-                                        <option value="wadan">WAKIL KOMANDAN</option>
-                                        <option value="komandan">KOMANDAN (APPROVER)</option>
-                                        <option value="admin">ADMINISTRATOR SISTEM</option>
-                                    </select>
-                                </td>
-                                <td class="p-2">
-                                    <input v-model="row.email" type="email" placeholder="Otomatis jika kosong" class="w-full text-xs rounded-xl border-slate-200 font-mono focus:ring-indigo-500" />
-                                </td>
-                                <td class="p-2">
-                                    <input v-model="row.phone" type="text" placeholder="08123456789" class="w-full text-xs rounded-xl border-slate-200 font-mono focus:ring-indigo-500" />
-                                </td>
-                                <td class="p-2 text-center">
-                                    <button v-if="bulkRows.length > 1" @click="removeBulkRow(idx)" class="text-rose-500 hover:text-rose-700 font-bold text-lg p-1 cursor-pointer">&times;</button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <div class="flex flex-col sm:flex-row justify-between items-center gap-4 pt-2">
-                    <button @click="addBulkRow" class="w-full sm:w-auto px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition cursor-pointer">
-                        + Tambah Baris Personel
+                    <button type="button" :class="ui.close" aria-label="Tutup" @click="showBulkModal = false">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
+                </div>
 
-                    <div class="flex gap-3 w-full sm:w-auto">
-                        <button @click="showBulkModal = false" class="flex-1 sm:flex-none px-5 py-2.5 bg-slate-100 text-slate-600 rounded-xl font-bold text-xs uppercase hover:bg-slate-200 transition cursor-pointer">Batal</button>
-                        <button @click="submitBulk" :disabled="isSubmittingBulk" class="flex-1 sm:flex-none px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-extrabold text-xs uppercase shadow-md shadow-indigo-500/20 transition flex items-center justify-center gap-2 cursor-pointer">
-                            <span v-if="isSubmittingBulk">Memproses...</span>
-                            <span v-else>PROSES & CETAK TOKEN PDF</span>
+                <div :class="ui.body">
+                    <div class="overflow-x-auto max-h-[55vh] custom-scrollbar rounded-xl border border-slate-200">
+                        <table class="w-full text-left text-sm border-collapse min-w-[900px]">
+                            <thead class="sticky top-0 bg-slate-50 z-10">
+                                <tr class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide border-b border-slate-200">
+                                    <th class="py-2.5 px-3 w-10 text-center">No</th>
+                                    <th class="py-2.5 px-2">Nama lengkap *</th>
+                                    <th class="py-2.5 px-2 w-36">Pangkat *</th>
+                                    <th class="py-2.5 px-2 w-36">NRP / NIP *</th>
+                                    <th class="py-2.5 px-2 w-48">Peran *</th>
+                                    <th class="py-2.5 px-2">Email</th>
+                                    <th class="py-2.5 px-2 w-40">Nomor WA</th>
+                                    <th class="py-2.5 px-2 w-10"><span class="sr-only">Hapus baris</span></th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <tr v-for="(row, idx) in bulkRows" :key="idx">
+                                    <td class="py-2 px-3 text-center text-xs text-slate-400 tabular-nums">{{ idx + 1 }}</td>
+                                    <td class="py-2 px-2"><input v-model="row.name" type="text" placeholder="Nama lengkap" :class="ui.input" required /></td>
+                                    <td class="py-2 px-2"><input v-model="row.pangkat" type="text" placeholder="Peltu" :class="ui.input" required /></td>
+                                    <td class="py-2 px-2"><input v-model="row.nrp" type="text" placeholder="84025" :class="ui.input" required /></td>
+                                    <td class="py-2 px-2">
+                                        <select v-model="row.role" :class="ui.input">
+                                            <option v-for="(label, val) in roleLabels" :key="val" :value="val">{{ label }}</option>
+                                        </select>
+                                    </td>
+                                    <td class="py-2 px-2"><input v-model="row.email" type="email" placeholder="Otomatis bila kosong" :class="ui.input" /></td>
+                                    <td class="py-2 px-2"><input v-model="row.phone" type="tel" placeholder="08xxxxxxxxxx" :class="ui.input" /></td>
+                                    <td class="py-2 px-2 text-center">
+                                        <button v-if="bulkRows.length > 1" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer" :aria-label="`Hapus baris ${idx + 1}`" @click="removeBulkRow(idx)">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                        </button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div :class="[ui.foot, 'justify-between']">
+                    <button type="button" :class="[ui.btn, ui.secondary]" @click="addBulkRow">+ Tambah baris</button>
+                    <div class="flex gap-2">
+                        <button type="button" :class="[ui.btn, ui.secondary]" @click="showBulkModal = false">Batal</button>
+                        <button type="button" :class="[ui.btn, ui.primary]" :disabled="isSubmittingBulk" @click="submitBulk">
+                            {{ isSubmittingBulk ? 'Memproses...' : `Simpan ${bulkRows.length} personel & cetak token` }}
                         </button>
                     </div>
                 </div>
