@@ -11,6 +11,7 @@ const props = defineProps({
     pcs: Array,
     gembok: Object,
     baseUrl: String,
+    admintelUrl: String,
 });
 
 const reload = () => router.reload({ only: ['clients', 'gembok'], preserveScroll: true });
@@ -72,6 +73,33 @@ const kunciLagi = async () => {
 };
 /** Jalankan aksi bergembok; bila terkunci, buka gembok dulu lalu lanjutkan. */
 const denganGembok = (aksi) => (terbuka.value ? aksi() : bukaGembok(aksi));
+
+// ------------------------------------------------------------------ alamat ADMINTEL
+const admintel = ref({ url: props.admintelUrl || '', proses: false, galat: '' });
+const simpanAdmintel = (paksa = false) => denganGembok(async () => {
+    const url = admintel.value.url.trim();
+    if (!url && !(await ask('Kosongkan alamat ADMINTEL? Pemohon kembali memakai halaman lama di SISINDEN.', { confirmText: 'Kosongkan', danger: true }))) return;
+    admintel.value.proses = true;
+    admintel.value.galat = '';
+    let tawarkanPaksa = false;
+    try {
+        const { data } = await axios.put(route('settings.api-clients.admintel'), { url, paksa });
+        notify(data.pesan, 'success');
+        router.reload({ only: ['admintelUrl'], preserveScroll: true, onSuccess: () => { admintel.value.url = props.admintelUrl || ''; } });
+    } catch (e) {
+        if (e.response?.status === 423) {
+            bukaGembok(() => simpanAdmintel(paksa));
+        } else {
+            admintel.value.galat = pesanGalat(e, 'Gagal menyimpan alamat ADMINTEL.');
+            tawarkanPaksa = Boolean(e.response?.data?.bisa_paksa);
+        }
+    } finally {
+        admintel.value.proses = false;
+    }
+    if (tawarkanPaksa && (await ask(`${admintel.value.galat} Kalau tetap disimpan, pemohon diarahkan ke situs yang mungkin belum bisa dibuka. Tetap simpan?`, { confirmText: 'Tetap Simpan', danger: true }))) {
+        simpanAdmintel(true);
+    }
+});
 
 // ------------------------------------------------------------------ form klien
 const kosong = () => ({
@@ -291,6 +319,26 @@ const labelKelas = 'text-[10px] font-extrabold text-slate-500 uppercase tracking
                     <button v-else type="button" @click="kunciLagi" class="shrink-0 px-4 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-extrabold uppercase tracking-wider hover:bg-slate-200">Kunci</button>
                 </div>
             </div>
+
+            <!-- Alamat ADMINTEL -->
+            <form @submit.prevent="simpanAdmintel()" class="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <label for="admintel-url" :class="labelKelas">Alamat ADMINTEL (aplikasi pemohon)</label>
+                    <span class="px-2 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wider"
+                        :class="admintelUrl ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'">{{ admintelUrl ? 'Dipakai' : 'Belum dipakai' }}</span>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input id="admintel-url" v-model="admintel.url" type="url" maxlength="200" placeholder="https://admintelv.my.id" :class="inputKelas" aria-describedby="admintel-ket">
+                    <button :disabled="admintel.proses || admintel.url.trim() === (admintelUrl || '')"
+                        class="shrink-0 px-5 py-3 rounded-2xl bg-blue-600 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-blue-700 disabled:opacity-50">
+                        {{ admintel.proses ? 'Memeriksa...' : 'Simpan' }}
+                    </button>
+                </div>
+                <p v-if="admintel.galat" class="text-[11px] text-rose-600 font-semibold ms-1" role="alert">{{ admintel.galat }}</p>
+                <p id="admintel-ket" class="text-[10px] text-slate-500 font-semibold ms-1">
+                    Setelah diisi, QR dan WhatsApp permintaan foto mengarah ke alamat ini, dan halaman pemohon di SISINDEN dialihkan ke sana. Kosongkan untuk kembali ke halaman lama.
+                </p>
+            </form>
 
             <!-- Pembuka gembok -->
             <div v-if="gk.buka && !terbuka" class="p-5 rounded-3xl border border-amber-200 bg-amber-50/60 space-y-3">

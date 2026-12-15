@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ApiClient;
 use App\Models\AuditLog;
 use App\Models\Pc;
+use App\Support\Admintel;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -147,6 +148,40 @@ class ApiClientSettingsTest extends TestCase
             Http::fake($balasan);
             $this->actingAs($this->admin())->postJson('/settings/integrasi-api/otp', ['password' => 'rahasia-123'])->assertStatus(422)->assertJsonPath('ok', false);
         }
+    }
+
+    public function test_admintel_address_is_set_from_the_menu(): void
+    {
+        config(['services.admintel.url' => 'https://dari-env.test']);
+        $admin = $this->admin();
+        $url = '/settings/integrasi-api/admintel';
+        $this->assertSame('https://dari-env.test', Admintel::url());
+        $this->actingAs($this->makeUser(['role' => 'staf']))->putJson($url, ['url' => 'https://admintel.test'])->assertForbidden();
+        $this->actingAs($admin)->putJson($url, ['url' => 'https://admintel.test'])->assertStatus(423);
+
+        $this->bukaGembok($admin);
+        $sinden = 'https://' . parse_url((string) config('app.url'), PHP_URL_HOST);
+        foreach (['http://admintel.test', 'https://admintel.test/masuk', 'https://a:b@admintel.test', 'admintel.test', 'javascript:alert(1)', $sinden] as $salah) {
+            $this->actingAs($admin)->putJson($url, ['url' => $salah, 'paksa' => true])->assertStatus(422)->assertJsonMissing(['bisa_paksa' => true]);
+        }
+
+        // Belum online: ditolak dulu, boleh dipaksa.
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['admintel.test/up' => Http::sequence()->push('', 502)->push('', 200)]);
+        $this->actingAs($admin)->putJson($url, ['url' => 'https://admintel.test'])->assertStatus(422)->assertJsonPath('bisa_paksa', true);
+        $this->assertSame('https://dari-env.test', Admintel::url());
+
+        $this->actingAs($admin)->putJson($url, ['url' => 'https://admintel.test/'])->assertOk();
+        $this->assertSame('https://admintel.test', Admintel::url());
+        $this->actingAs($admin)->get('/settings/integrasi-api')->assertInertia(fn (Assert $p) => $p->where('admintelUrl', 'https://admintel.test'));
+        $this->get('/tracking-sc')->assertRedirect('https://admintel.test');
+        $this->actingAs($admin)->putJson($url, ['url' => 'https://lain.test', 'paksa' => true])->assertOk();
+        $this->assertSame('https://lain.test', Admintel::url());
+
+        // Dikosongkan: benar-benar mati, tidak kembali ke .env.
+        $this->actingAs($admin)->putJson($url, ['url' => ''])->assertOk();
+        $this->assertSame('', Admintel::url());
+        $this->assertSame(3, AuditLog::where('action', 'ADMINTEL_ALAMAT_UBAH')->count());
     }
 
     public function test_lock_relocks_on_request(): void

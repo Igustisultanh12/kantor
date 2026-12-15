@@ -7,6 +7,7 @@ use App\Models\ApiRequestLog;
 use App\Models\ApiWebhookDelivery;
 use App\Models\AuditLog;
 use App\Models\Pc;
+use App\Support\Admintel;
 use App\Support\ApiWebhooks;
 use App\Support\IntegrasiApiOtp;
 use Illuminate\Http\JsonResponse;
@@ -46,6 +47,7 @@ class ApiClientController extends Controller
             ]),
             'gembok' => ['terbuka' => IntegrasiApiOtp::terbuka($request->user()), 'sisa_detik' => IntegrasiApiOtp::sisaDetik($request->user())],
             'baseUrl' => rtrim(url('/api/v1'), '/'),
+            'admintelUrl' => Admintel::url(),
         ]);
     }
 
@@ -69,6 +71,40 @@ class ApiClientController extends Controller
     {
         IntegrasiApiOtp::kunci();
         return response()->json(['ok' => true]);
+    }
+
+    // ---------------------------------------------------------------- alamat ADMINTEL
+
+    /** Mengalihkan semua pemohon ke alamat ini, jadi wajib gembok dan diuji dulu. Kosong = kembali ke halaman lama. */
+    public function admintel(Request $request): JsonResponse
+    {
+        if ($locked = $this->locked($request)) {
+            return $locked;
+        }
+        $data = $request->validate(['url' => 'nullable|string|max:200', 'paksa' => 'boolean']);
+        $url = rtrim(trim((string) ($data['url'] ?? '')), '/');
+        if ($url !== '') {
+            if ($masalah = Admintel::masalahAlamat($url, $request->getHost())) {
+                return response()->json(['ok' => false, 'pesan' => $masalah], 422);
+            }
+            if (!($data['paksa'] ?? false) && ($masalah = Admintel::masalahSambungan($url))) {
+                return response()->json(['ok' => false, 'bisa_paksa' => true, 'pesan' => $masalah], 422);
+            }
+        }
+        $lama = Admintel::url();
+        Admintel::simpan($url);
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'admin_name' => $request->user()->name,
+            'action' => 'ADMINTEL_ALAMAT_UBAH',
+            'target_personnel' => 'ADMINTEL',
+            'description' => 'Mengubah alamat ADMINTEL. Sebelum: ' . ($lama ?: 'kosong') . '. Sesudah: ' . ($url ?: 'kosong'),
+            'ip_address' => $request->ip(),
+        ]);
+
+        return response()->json(['ok' => true, 'pesan' => $url !== ''
+            ? 'Alamat ADMINTEL disimpan. Pemohon sekarang diarahkan ke sana.'
+            : 'ADMINTEL dimatikan. Halaman pemohon di SISINDEN dipakai lagi.']);
     }
 
     // ---------------------------------------------------------------- klien

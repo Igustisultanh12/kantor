@@ -6,14 +6,14 @@ use Closure;
 use Illuminate\Http\Request;
 
 /**
- * Halaman pemohon tanpa login di SINDEN. Setelah ADMINTEL_URL diisi, halaman ini ditutup:
+ * Halaman pemohon tanpa login di SINDEN. Setelah alamat ADMINTEL diisi, halaman ini ditutup:
  * yang punya padanan dialihkan ke ADMINTEL, sisanya dijawab 410.
  */
 class HalamanPemohonLama
 {
     public function handle(Request $request, Closure $next, ?string $tujuan = null)
     {
-        $admintel = config('services.admintel.url');
+        $admintel = \App\Support\Admintel::url();
         if (!$admintel) {
             return $next($request);
         }

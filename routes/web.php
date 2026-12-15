@@ -503,6 +503,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/otp', 'kirimOtp')->middleware('throttle:6,1')->name('otp');
             Route::post('/otp/verifikasi', 'verifikasiOtp')->middleware('throttle:10,1')->name('verifikasi');
             Route::post('/kunci', 'kunci')->name('kunci');
+            Route::put('/admintel', 'admintel')->middleware('throttle:20,1')->name('admintel');
             Route::post('/', 'store')->name('store');
             Route::put('/{client}', 'update')->whereNumber('client')->name('update');
             Route::post('/{client}/kunci-baru', 'rotateKey')->whereNumber('client')->name('rotate-key');

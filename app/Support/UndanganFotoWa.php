@@ -34,7 +34,7 @@ class UndanganFotoWa
 
     public static function pesan(SkhppPhotoRequest $r, bool $ulang = false): string
     {
-        $admintel = config('services.admintel.url');
+        $admintel = Admintel::url();
         $langkah = $admintel
             ? [
                 "Buka {$admintel}",

@@ -420,7 +420,7 @@ class ScSubmissionController extends Controller
                 try {
                     $pangkatNama = trim(($submission->pangkat_korps ? $submission->pangkat_korps . ' ' : '') . $submission->nama);
                     $identitasLabel = strtoupper($submission->identifier_type ?? 'NRP');
-                    $trackingUrl = (config('services.admintel.url') ?: route('tracking-sc.index'));
+                    $trackingUrl = (\App\Support\Admintel::url() ?: route('tracking-sc.index'));
 
                     $waMessage = "*PEMBERITAHUAN PENGAJUAN SECURITY CLEARANCE (SC)*\n" .
                                  "*DENINTEL KODAERAL V*\n\n" .
@@ -433,7 +433,7 @@ class ScSubmissionController extends Controller
                                  "- *Tahap Saat Ini:* Tahap {$stage}: {$stageInfo['title']}\n\n" .
                                  "Anda dapat memantau posisi dan perkembangan berkas secara transparan tanpa harus login melalui tautan resmi:\n" .
                                  "{$trackingUrl}\n\n" .
-                                 "*(Cukup masukkan {$identitasLabel}" . (config('services.admintel.url') ? ' dan tanggal lahir' : '') . " Anda pada halaman tersebut untuk melihat posisi berkas)*.\n\n" .
+                                 "*(Cukup masukkan {$identitasLabel}" . (\App\Support\Admintel::url() ? ' dan tanggal lahir' : '') . " Anda pada halaman tersebut untuk melihat posisi berkas)*.\n\n" .
                                  "Demikian pemberitahuan ini disampaikan. Terima kasih.";
 
                     WhatsappService::sendMessage($targetPhone, $waMessage);
@@ -543,7 +543,7 @@ class ScSubmissionController extends Controller
             try {
                 $pangkatNama = trim(($submission->pangkat_korps ? $submission->pangkat_korps . ' ' : '') . $submission->nama);
                 $identitasLabel = strtoupper($submission->identifier_type ?? 'NRP');
-                $trackingUrl = (config('services.admintel.url') ?: route('tracking-sc.index'));
+                $trackingUrl = (\App\Support\Admintel::url() ?: route('tracking-sc.index'));
 
                 $waMessage = "*UPDATE TAHAPAN SECURITY CLEARANCE (SC)*\n" .
                              "*DENINTEL KODAERAL V*\n\n" .
@@ -553,7 +553,7 @@ class ScSubmissionController extends Controller
                              "- *Status:* " . strtoupper($status) . "\n" .
                              (!empty($validated['notes']) ? "- *Catatan Petugas:* {$validated['notes']}\n" : "") .
                              "- *Tautan Pengecekan:* {$trackingUrl}\n\n" .
-                             "*(Masukkan {$identitasLabel}: {$submission->identifier_number} " . (config('services.admintel.url') ? 'dan tanggal lahir ' : '') . "pada formulir pelacakan)*\n\n" .
+                             "*(Masukkan {$identitasLabel}: {$submission->identifier_number} " . (\App\Support\Admintel::url() ? 'dan tanggal lahir ' : '') . "pada formulir pelacakan)*\n\n" .
                              "Demikian pemberitahuan ini disampaikan. Terima kasih.";
 
                 WhatsappService::sendMessage($targetPhone, $waMessage);

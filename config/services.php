@@ -61,7 +61,7 @@ return [
         'lan_hosts' => array_values(array_filter(array_map(fn ($h) => strtolower(trim($h)), explode(',', (string) env('API_WEBHOOK_LAN_HOSTS', ''))))),
     ],
 
-    // ADMINTEL: aplikasi pemohon di luar SINDEN. URL kosong = halaman pemohon lama di SINDEN tetap dipakai.
+    // ADMINTEL: aplikasi pemohon di luar SINDEN. Cadangan saja: alamat dari menu Integrasi API didahulukan (App\Support\Admintel).
     'admintel' => [
         'url' => rtrim((string) env('ADMINTEL_URL', ''), '/'),
         // Kunci HMAC nomor identitas. Kosong = diturunkan dari APP_KEY. Bila diganti: pemohon:isi-identitas --simpan.

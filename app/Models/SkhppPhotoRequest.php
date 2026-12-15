@@ -48,7 +48,7 @@ class SkhppPhotoRequest extends Model
     /** Link untuk pemohon: ADMINTEL bila sudah dipakai (token setelah "#" tidak tercatat di log server), selain itu SINDEN. */
     public static function urlPemohon(string $token): string
     {
-        $admintel = config('services.admintel.url');
+        $admintel = \App\Support\Admintel::url();
 
         return $admintel ? "{$admintel}/foto#{$token}" : route('foto-skhpp.show', $token);
     }
