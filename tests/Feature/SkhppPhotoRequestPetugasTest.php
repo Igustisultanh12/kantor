@@ -18,6 +18,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public');
+        Storage::fake('local');
         (require database_path('migrations/2026_08_05_130000_create_skhpps_and_skhpp_members_tables.php'))->up();
         (require database_path('migrations/2026_11_16_100000_add_form_fields_to_skhpps_table.php'))->up();
         (require database_path('migrations/2026_11_16_170000_add_manual_signature_to_skhpps_table.php'))->up();
@@ -26,6 +27,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_04_100000_add_token_hash_lama_to_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_04_110000_make_letter_details_nullable_on_skhpp_photo_requests_table.php'))->up();
+        (require database_path('migrations/2026_12_15_100000_add_pemohon_identity_columns.php'))->up();
         \Illuminate\Support\Facades\Schema::create('categories', function (\Illuminate\Database\Schema\Blueprint $t) {
             $t->id(); $t->string('name'); $t->string('code'); $t->integer('start_number')->default(1); $t->boolean('is_telegram')->default(false); $t->timestamps();
         });
@@ -63,7 +65,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
     private function isian(array $over = []): array
     {
         return array_merge([
-            'nama' => 'Ketut Uji', 'pengantar_dari' => 'Dandenma', 'pengantar_nomor' => 'B/12/XI/2026',
+            'nama' => 'Ketut Uji', 'jenis_identitas' => 'NRP', 'nomor_identitas' => '22608/P', 'tanggal_lahir' => '1990-05-17', 'pengantar_dari' => 'Dandenma', 'pengantar_nomor' => 'B/12/XI/2026',
             'pengantar_tanggal' => '2026-11-30', 'kegiatan' => 'Seleksi Diktukpa', 'is_pernikahan' => false,
             'format' => 'dinas',
         ], $over);
@@ -90,18 +92,69 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->assertDatabaseHas('skhpp_photo_requests', ['nama' => 'Ketut Uji', 'created_by' => $user->id]);
     }
 
-    public function test_create_requires_only_name_format_and_wedding_flag(): void
+    private function waTerkirim(): array
+    {
+        return collect(\Illuminate\Support\Facades\Http::recorded())->map(fn ($p) => $p[0])->filter(fn ($r) => str_contains($r->url(), ':3000/send'))->values()->all();
+    }
+
+    public function test_applicant_gets_whatsapp_instructions_when_link_is_made(): void
+    {
+        config(['services.admintel.url' => 'https://admintelv.my.id']);
+        $r = $this->buat(['no_wa' => '0812-3456-7890']);
+        [$wa] = $this->waTerkirim();
+        $this->assertSame('6281234567890', $wa['number']);
+        foreach (['https://admintelv.my.id', 'Ketut Uji', 'Isi NRP dan tanggal lahir', 'Upload foto SKHPP'] as $x) {
+            $this->assertStringContainsString($x, $wa['msg']);
+        }
+        // Pesan bisa diteruskan orang: tidak boleh memuat data untuk masuk maupun token.
+        foreach (['22608', '1990', $r->token] as $x) {
+            $this->assertStringNotContainsString($x, $wa['msg']);
+        }
+        $this->assertSame('terkirim', $r->fresh()->wa_status);
+        $mentah = (array) \Illuminate\Support\Facades\DB::table('skhpp_photo_requests')->find($r->id);
+        $this->assertStringNotContainsString('3456', $mentah['no_wa']);
+
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/foto-ulang")->assertOk();
+        // Di tes satu proses melayani semua permintaan, jadi antrean afterResponse lama ikut terulang: lihat pesan terakhir.
+        $akhir = $this->waTerkirim();
+        $this->assertStringContainsString('perlu diganti', end($akhir)['msg']);
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/link-baru")->assertOk();
+        $akhir = $this->waTerkirim();
+        $this->assertStringNotContainsString('perlu diganti', end($akhir)['msg']);
+    }
+
+    public function test_whatsapp_is_optional_and_can_be_sent_later(): void
+    {
+        $r = $this->buat();
+        $this->assertCount(0, $this->waTerkirim());
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/kirim-wa", ['no_wa' => '12345'])->assertStatus(422)->assertJsonValidationErrors('no_wa');
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/kirim-wa", ['no_wa' => '+62 812 3456 7890'])->assertOk();
+        [$wa] = $this->waTerkirim();
+        $this->assertSame('6281234567890', $wa['number']);
+        $this->assertStringContainsString($r->token, $wa['msg']); // ADMINTEL belum aktif: memakai link SINDEN
+    }
+
+    public function test_link_is_still_made_when_whatsapp_gateway_is_down(): void
+    {
+        \Illuminate\Support\Facades\Http::swap(new \Illuminate\Http\Client\Factory());
+        \Illuminate\Support\Facades\Http::fake(fn () => \Illuminate\Support\Facades\Http::response(['message' => 'tidak ada sesi'], 503));
+        $r = $this->buat(['no_wa' => '081234567890']);
+        $this->assertNotNull($r->link());
+        $this->assertSame('gagal', $r->fresh()->wa_status);
+    }
+
+    public function test_create_requires_identity_name_format_and_wedding_flag(): void
     {
         $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', [])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['nama', 'is_pernikahan', 'format'])
+            ->assertJsonValidationErrors(['nama', 'is_pernikahan', 'format', 'jenis_identitas', 'nomor_identitas', 'tanggal_lahir'])
             ->assertJsonMissingValidationErrors(['pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan']);
     }
 
     public function test_letter_details_can_be_left_empty_for_staff_to_fill_later(): void
     {
         $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', [
-            'nama' => 'Regina Uji', 'is_pernikahan' => true, 'format' => 'dinas',
+            'nama' => 'Regina Uji', 'jenis_identitas' => 'NIK', 'nomor_identitas' => '3515081205640009', 'tanggal_lahir' => '1990-05-17', 'is_pernikahan' => true, 'format' => 'dinas',
             'pengantar_dari' => '', 'pengantar_nomor' => '', 'pengantar_tanggal' => '', 'kegiatan' => '',
         ])->assertOk()
             ->assertJsonPath('pengantar_dari', null)->assertJsonPath('pengantar_tanggal', null)->assertJsonPath('kegiatan', null);
@@ -135,14 +188,29 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $r = $this->buat();
         $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('status', 'foto_diterima')->assertJsonPath('uploaded_via', 'petugas')->assertJsonPath('link', null)
-            ->assertJsonPath('foto_1_url', '/storage/' . $r->fresh()->foto_1); // relatif, sama dengan pratinjau form SKHPP
+            ->assertJsonPath('foto_1_url', "/skhpp/permintaan-foto/{$r->id}/foto/1?v=" . basename($r->fresh()->foto_1)); // rute wajib login, bukan /storage
         $pertama = $r->fresh()->foto_1;
-        Storage::disk('public')->assertExists($pertama);
+        Storage::disk('local')->assertExists($pertama);
         $this->assertStringStartsWith('skhpp_photos/', $pertama);
 
         $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('b.jpg', 30, 40)], ['Accept' => 'application/json'])->assertOk();
-        Storage::disk('public')->assertMissing($pertama);
-        Storage::disk('public')->assertExists($r->fresh()->foto_1);
+        Storage::disk('local')->assertMissing($pertama);
+        Storage::disk('local')->assertExists($r->fresh()->foto_1);
+    }
+
+    public function test_request_photo_is_private_and_needs_login(): void
+    {
+        $r = $this->buat();
+        $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('a.jpg', 30, 40)], ['Accept' => 'application/json'])->assertOk();
+        $this->assertSame([], Storage::disk('public')->allFiles());
+
+        $this->get("/skhpp/permintaan-foto/{$r->id}/foto/1")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->get("/skhpp/permintaan-foto/{$r->id}/foto/2")->assertNotFound();
+        $this->get("/skhpp/permintaan-foto/{$r->id}/foto/3")->assertNotFound();
+
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $this->get("/skhpp/permintaan-foto/{$r->id}/foto/1")->assertRedirect();
     }
 
     public function test_request_photo_again_deletes_old_photos_and_issues_new_link(): void
@@ -156,8 +224,8 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $res = $this->postJson("/skhpp/permintaan-foto/{$r->id}/foto-ulang")->assertOk()
             ->assertJsonPath('status', 'menunggu_foto')->assertJsonPath('foto_1_url', null)->assertJsonPath('foto_2_url', null);
 
-        Storage::disk('public')->assertMissing($f1);
-        Storage::disk('public')->assertMissing($f2);
+        Storage::disk('local')->assertMissing($f1);
+        Storage::disk('local')->assertMissing($f2);
         $this->assertSame($r->id, SkhppPhotoRequest::findOpenByToken($this->token($res->json('link')))?->id);
     }
 
@@ -176,7 +244,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
 
         $this->deleteJson("/skhpp/permintaan-foto/{$r->id}")->assertOk();
         $this->assertSame('batal', $r->fresh()->status);
-        Storage::disk('public')->assertMissing($foto);
+        Storage::disk('local')->assertMissing($foto);
 
         $selesai = $this->buat();
         $selesai->update(['status' => 'selesai']);
@@ -208,7 +276,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->selesaiSetelahDibaca($r);
         $this->deleteJson("/skhpp/permintaan-foto/{$r->id}")->assertStatus(422);
 
-        Storage::disk('public')->assertExists($foto);
+        Storage::disk('local')->assertExists($foto);
         $this->assertSame('selesai', $r->fresh()->status);
     }
 
@@ -221,7 +289,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->selesaiSetelahDibaca($r);
         $this->postJson("/skhpp/permintaan-foto/{$r->id}/foto-ulang")->assertStatus(422);
 
-        Storage::disk('public')->assertExists($foto);
+        Storage::disk('local')->assertExists($foto);
     }
 
     public function test_staff_reupload_racing_with_finished_skhpp_keeps_photos(): void
@@ -233,7 +301,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->selesaiSetelahDibaca($r);
         $this->post("/skhpp/permintaan-foto/{$r->id}/foto", ['foto_1' => UploadedFile::fake()->image('b.jpg', 30, 40)], ['Accept' => 'application/json'])->assertStatus(422);
 
-        Storage::disk('public')->assertExists($foto);
+        Storage::disk('local')->assertExists($foto);
         $this->assertSame($foto, $r->fresh()->foto_1);
     }
 

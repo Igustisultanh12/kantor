@@ -19,6 +19,7 @@ class ApiClient extends Model
         'letters.read' => 'Surat & Agenda (baca)',
         'skhpp.read' => 'SKHPP (baca)',
         'sc.read' => 'Pengajuan SC (baca)',
+        'pemohon.access' => 'ADMINTEL: layanan pemohon (hanya data pemohon yang cocok)',
         'storage.read' => 'Penyimpanan: lihat & unduh',
         'storage.write' => 'Penyimpanan: unggah, folder, ganti nama, pindah',
         'storage.delete' => 'Penyimpanan: hapus',

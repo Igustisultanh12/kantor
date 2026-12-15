@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use setasign\Fpdi\Fpdi;
-use Illuminate\Support\Facades\Storage;
+use App\Support\ScBerkas;
 use Illuminate\Support\Facades\Log;
 
 class PdfWatermarkService
@@ -12,12 +12,13 @@ class PdfWatermarkService
      * Menerapkan stempel watermark resmi PETINJAU (diagonal berbingkai merah)
      * langsung menempel ke dalam binary lembar naskah PDF di setiap halamannya.
      *
-     * @param string $relativePdfPath Jalur relatif berkas pada disk public (misal: 'sc_documents/xyz.pdf')
+     * @param string $relativePdfPath Jalur relatif berkas SC, lihat ScBerkas (misal: 'sc_documents/xyz.pdf')
      * @return string|null Jalur berkas ber-watermark (misal: 'sc_documents/wm_xyz.pdf')
      */
     public static function applyWatermark(string $relativePdfPath): ?string
     {
-        if (!Storage::disk('public')->exists($relativePdfPath)) {
+        $disk = ScBerkas::disk($relativePdfPath);
+        if (!$disk) {
             return null;
         }
 
@@ -26,13 +27,13 @@ class PdfWatermarkService
             return $relativePdfPath;
         }
 
-        $sourceFullPath = Storage::disk('public')->path($relativePdfPath);
+        $sourceFullPath = $disk->path($relativePdfPath);
         $fileName = basename($relativePdfPath);
         $targetRelativePath = 'sc_documents/wm_' . $fileName;
-        $targetFullPath = Storage::disk('public')->path($targetRelativePath);
+        $targetFullPath = $disk->path($targetRelativePath);
 
         // Jika sudah pernah diproses sebelumnya dan berkas watermark masih ada
-        if (Storage::disk('public')->exists($targetRelativePath)) {
+        if ($disk->exists($targetRelativePath)) {
             return $targetRelativePath;
         }
 

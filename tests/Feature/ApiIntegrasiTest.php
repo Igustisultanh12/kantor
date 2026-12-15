@@ -79,6 +79,7 @@ class ApiIntegrasiTest extends TestCase
         });
         (require database_path('migrations/2026_12_10_100000_create_api_integration_tables.php'))->up();
         (require database_path('migrations/2026_12_14_100000_add_is_reclassified_to_api_tombstones_table.php'))->up();
+        (require database_path('migrations/2026_12_15_100000_add_pemohon_identity_columns.php'))->up();
         DB::table('categories')->insert(['id' => 1, 'name' => 'Surat Biasa', 'code' => 'B']);
     }
 
@@ -308,6 +309,20 @@ class ApiIntegrasiTest extends TestCase
             $this->api($key)->getJson('/api/v1/letters')->assertStatus(403);
         }
         $this->assertSame(\App\Http\Middleware\ApiClientAuth::DENIED_LOGS_PER_MINUTE, DB::table('api_request_logs')->count());
+    }
+
+    public function test_skhpp_photo_is_served_from_private_storage(): void
+    {
+        $skhpp = Skhpp::create(['kategori_personel' => 'militer', 'nama' => 'Uji', 'status' => 'pending', 'surat_pengantar' => 'Uji',
+            'jabatan_pekerjaan' => 'Staf', 'tempat_lahir' => 'Denpasar', 'tanggal_lahir' => '1990-01-01', 'agama' => 'Hindu',
+            'alamat' => 'Jl. Uji', 'peruntukan' => 'uji', 'verification_code' => 'V' . uniqid(), 'foto_1' => 'skhpp_photos/a.jpg']);
+        Storage::disk('local')->put('skhpp_photos/a.jpg', 'isi-foto');
+
+        [, $tanpaBerkas] = $this->klien();
+        $this->api($tanpaBerkas)->get("/api/v1/skhpp/{$skhpp->id}/photos/1")->assertStatus(403);
+        [, $key] = $this->klien(['include_files' => true]);
+        $this->assertSame('isi-foto', $this->api($key)->get("/api/v1/skhpp/{$skhpp->id}/photos/1")->assertOk()->streamedContent());
+        $this->api($key)->get("/api/v1/skhpp/{$skhpp->id}/photos/2")->assertStatus(404);
     }
 
     // ------------------------------------------------------------------ penyimpanan

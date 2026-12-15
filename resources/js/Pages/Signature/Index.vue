@@ -1,6 +1,9 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, router, usePage, Link } from '@inertiajs/vue3';
+import { fotoSkhppUrl } from '@/Utils/skhppFoto';
+import KoreksiPemohon from '@/Components/KoreksiPemohon.vue';
+import TinjauanPemohon from '@/Components/TinjauanPemohon.vue';
 import { ref, shallowRef, markRaw, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import Swal from 'sweetalert2';
 import interact from 'interactjs';
@@ -803,6 +806,7 @@ const getStatusClass = (status) => {
                   <span :class="getStatusClass(skhpp.status)" class="px-3 py-1 rounded-full text-[9px] font-black border uppercase">
                     {{ skhpp.status === 'approved' ? 'DISETUJUI' : (skhpp.status === 'rejected' ? 'REVISI' : 'PENDING TTD') }}
                   </span>
+                  <TinjauanPemohon :skhpp="skhpp" class="mt-1" />
                 </td>
                 <td class="p-4 text-right">
                   <div class="flex justify-end gap-2 items-center">
@@ -996,6 +1000,8 @@ const getStatusClass = (status) => {
           </div>
         </div>
 
+        <KoreksiPemohon :skhpp="selectedSkhpp" class="shrink-0" />
+
         <!-- Scrollable Authentic SKHPP Preview Container (Mobile Responsive Scaling) -->
         <div class="flex-1 overflow-auto bg-slate-200/70 p-1.5 sm:p-6 border border-slate-300 rounded-2xl shadow-inner custom-scrollbar">
           <div class="bg-white p-4 sm:p-10 border border-slate-300 rounded-xl shadow-md font-sans text-[10pt] sm:text-[12pt] text-black leading-relaxed space-y-3 sm:space-y-4 max-w-[800px] min-w-[300px] mx-auto w-full overflow-x-auto" style="font-family: Arial, Helvetica, sans-serif;">
@@ -1106,13 +1112,13 @@ const getStatusClass = (status) => {
                 <!-- Pas Foto Section 4x6 (Nempel Berhimpitan Tanpa Border) -->
                 <div class="flex items-center gap-1 shrink-0">
                     <div v-if="selectedSkhpp.foto_1" class="w-[3.2cm] h-[4.8cm] sm:w-[4cm] sm:h-[6cm] bg-slate-100 flex items-center justify-center text-[9pt] sm:text-[10pt] text-slate-400 overflow-hidden">
-                        <img :src="'/storage/' + selectedSkhpp.foto_1" class="w-full h-full object-cover" />
+                        <img :src="fotoSkhppUrl(selectedSkhpp, 1)" class="w-full h-full object-cover" />
                     </div>
                     <div v-else class="w-[3.2cm] h-[4.8cm] sm:w-[4cm] sm:h-[6cm] border border-slate-300 bg-slate-100 flex items-center justify-center text-[9pt] sm:text-[10pt] text-slate-400 overflow-hidden">
                         <span>FOTO 4x6</span>
                     </div>
                     <div v-if="selectedSkhpp.is_pernikahan && selectedSkhpp.foto_2" class="w-[3.2cm] h-[4.8cm] sm:w-[4cm] sm:h-[6cm] bg-slate-100 flex items-center justify-center text-[9pt] sm:text-[10pt] text-slate-400 overflow-hidden">
-                        <img :src="'/storage/' + selectedSkhpp.foto_2" class="w-full h-full object-cover" />
+                        <img :src="fotoSkhppUrl(selectedSkhpp, 2)" class="w-full h-full object-cover" />
                     </div>
                 </div>
 

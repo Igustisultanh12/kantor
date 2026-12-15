@@ -1,6 +1,7 @@
 <script setup>
 // Form SKHPP bersama untuk halaman Buat (tanpa prop skhpp) dan Revisi (dengan prop skhpp).
 import { Link, useForm, usePage } from '@inertiajs/vue3';
+import { fotoSkhppUrl } from '@/Utils/skhppFoto';
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import Swal from 'sweetalert2';
 import { JENIS_IDENTITAS, berpangkat, gabungPangkat, uraiIdentitas, teksPengikut, labelPengikut, judulLampiran, satuanDariPengantar, kegiatanDariPeruntukan, peruntukanDariKegiatan } from '@/Utils/skhppIdentitas';
@@ -18,7 +19,7 @@ const p = props.permintaan;
 const s = props.skhpp || (p ? {
     nama: p.nama, is_pernikahan: p.is_pernikahan, kegiatan: p.kegiatan,
     kategori_personel: p.format === 'perusahaan' ? 'perusahaan' : undefined,
-    letter_sub_category_id: p.letter_sub_category_id || '',
+    letter_sub_category_id: p.letter_sub_category_id || '', tanggal_lahir: p.tanggal_lahir || '',
 } : {});
 
 const form = useForm({
@@ -55,7 +56,7 @@ const form = useForm({
 const format = ref(s.kategori_personel === 'perusahaan' ? 'perusahaan' : 'dinas');
 
 // Identitas: dropdown jenis + nomor; pangkat hanya untuk NRP/NIP.
-const identitas = reactive(props.skhpp ? uraiIdentitas(props.skhpp) : { jenis: format.value === 'perusahaan' ? 'NIK' : 'NRP', pangkat: '', nomor: '' });
+const identitas = reactive(props.skhpp ? uraiIdentitas(props.skhpp) : { jenis: p?.jenis_identitas || (format.value === 'perusahaan' ? 'NIK' : 'NRP'), pangkat: '', nomor: p?.nomor_identitas || '' });
 const punyaPangkat = computed(() => berpangkat(identitas.jenis));
 
 const agenda = computed(() => props.agendaSurat[format.value] || { kode: '', nama: '', jenis: [] });
@@ -178,8 +179,8 @@ const peruntukanLama = form.kegiatan ? '' : (s.peruntukan || '');
 const teksPeruntukan = computed(() => peruntukanDariKegiatan(form.kegiatan) || peruntukanLama);
 
 // Foto
-const preview1 = ref(s.foto_1 ? '/storage/' + s.foto_1 : (p?.foto_1_url || null));
-const preview2 = ref(s.foto_2 ? '/storage/' + s.foto_2 : (p?.foto_2_url || null));
+const preview1 = ref(fotoSkhppUrl(s, 1) || p?.foto_1_url || null);
+const preview2 = ref(fotoSkhppUrl(s, 2) || p?.foto_2_url || null);
 // Foto dari permintaan sudah ada: input foto tidak wajib (boleh diganti).
 const fotoWajib1 = computed(() => !isEdit.value && !p?.foto_1_url);
 const fotoWajib2 = computed(() => !isEdit.value && !p?.foto_2_url);

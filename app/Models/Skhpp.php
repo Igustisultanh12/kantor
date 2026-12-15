@@ -55,6 +55,9 @@ class Skhpp extends Model
         'approved_by',
         'approved_at',
         'catatan_revisi',
+        'tinjauan_status',
+        'tinjauan_catatan',
+        'tinjauan_at',
     ];
 
     protected $casts = [
@@ -62,16 +65,41 @@ class Skhpp extends Model
         'has_pengikut' => 'boolean',
         'is_mitra_pks' => 'boolean',
         'nomor_tulis_tangan' => 'boolean',
-        'tanggal_lahir' => 'date',
+        'tanggal_lahir' => 'date:Y-m-d', // tanpa jam: kalau dikirim sebagai UTC, form Edit memundurkannya sehari
         'tanggal_skhpp' => 'date',
         'submitted_at' => 'datetime',
         'approved_at' => 'datetime',
         'signed_uploaded_at' => 'datetime',
+        'tinjauan_at' => 'datetime',
     ];
 
     // Path berkas bertanda tangan tidak dikirim ke browser; cukup penanda ada/tidaknya.
-    protected $hidden = ['signed_file'];
+    protected $hidden = ['signed_file', 'identitas_hash'];
     protected $appends = ['has_signed_file', 'komandan_ttd'];
+
+    /** Kolom yang diperiksa pemohon di ADMINTEL; bila berubah, tinjauannya harus diulang. */
+    public const KOLOM_TINJAUAN = [
+        'nama', 'pangkat_korps_nrp', 'nik', 'jenis_identitas', 'jabatan_pekerjaan', 'tempat_lahir', 'tanggal_lahir',
+        'jenis_kelamin', 'agama', 'alamat', 'peruntukan',
+    ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Skhpp $s) {
+            if (!$s->exists || $s->isDirty(['pangkat_korps_nrp', 'nik', 'jenis_identitas'])) {
+                $s->identitas_hash = \App\Support\IdentitasPemohon::dariSkhpp($s);
+            }
+            if ($s->exists && $s->tinjauan_status && $s->isDirty(self::KOLOM_TINJAUAN)) {
+                $s->forceFill(['tinjauan_status' => null, 'tinjauan_catatan' => null, 'tinjauan_at' => null]);
+            }
+        });
+    }
+
+    /** Sidik data yang diperiksa: "Sudah benar" hanya berlaku untuk data yang benar-benar dilihat pemohon. */
+    public function versiTinjauan(): string
+    {
+        return hash('sha256', json_encode(array_map(fn ($k) => (string) $this->getRawOriginal($k), self::KOLOM_TINJAUAN)));
+    }
 
     public function getHasSignedFileAttribute(): bool
     {

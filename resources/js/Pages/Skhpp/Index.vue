@@ -2,8 +2,11 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AuditTrailModal from '@/Components/AuditTrailModal.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { fotoSkhppUrl } from '@/Utils/skhppFoto';
 import { ref, computed } from 'vue';
 import Swal from 'sweetalert2';
+import KoreksiPemohon from '@/Components/KoreksiPemohon.vue';
+import TinjauanPemohon from '@/Components/TinjauanPemohon.vue';
 import PermintaanFotoPanel from './Partials/PermintaanFotoPanel.vue';
 
 const props = defineProps({
@@ -11,6 +14,7 @@ const props = defineProps({
     filters: Object,
     permintaanFoto: { type: Array, default: () => [] },
     agendaSurat: { type: Object, default: () => ({}) },
+    koreksiPemohon: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -326,6 +330,13 @@ const formatDate = (dateStr) => {
                 </Link>
             </div>
 
+            <!-- Koreksi data dari pemohon (ADMINTEL) -->
+            <section v-if="koreksiPemohon.length" aria-label="Koreksi dari pemohon" class="space-y-3">
+                <KoreksiPemohon v-for="k in koreksiPemohon" :key="k.id" :skhpp="k">
+                    <Link :href="route('skhpp.edit', k.id)" class="mt-3 inline-block px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition">Perbaiki data</Link>
+                </KoreksiPemohon>
+            </section>
+
             <!-- Permintaan pas foto dari pemohon (QR sekali pakai) -->
             <PermintaanFotoPanel :items="permintaanFoto" :agenda-surat="agendaSurat" />
 
@@ -389,7 +400,7 @@ const formatDate = (dateStr) => {
 
                                 <td class="py-4 px-6">
                                     <div class="flex items-center gap-3">
-                                        <img v-if="skhpp.foto_1" :src="'/storage/' + skhpp.foto_1" class="w-10 h-12 object-cover rounded-lg border border-slate-200 shadow-xs" />
+                                        <img v-if="skhpp.foto_1" :src="fotoSkhppUrl(skhpp, 1)" class="w-10 h-12 object-cover rounded-lg border border-slate-200 shadow-xs" />
                                         <div>
                                             <div class="font-bold text-slate-900">{{ skhpp.nama }}</div>
                                             <div class="text-[10px] text-blue-600 font-semibold uppercase">
@@ -427,6 +438,7 @@ const formatDate = (dateStr) => {
                                     <span v-else class="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-[9px] font-black uppercase tracking-wider"> PENDING TTD
                                     </span>
                                     
+                                    <TinjauanPemohon :skhpp="skhpp" class="mt-1" />
                                     <div v-if="skhpp.catatan_revisi" class="text-[9px] text-rose-600 font-semibold mt-1 italic max-w-xs truncate" :title="skhpp.catatan_revisi"> Revisi: "{{ skhpp.catatan_revisi }}"
                                     </div>
                                 </td>

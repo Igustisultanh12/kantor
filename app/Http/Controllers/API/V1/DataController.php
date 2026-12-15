@@ -9,6 +9,7 @@ use App\Models\ScSubmission;
 use App\Models\Skhpp;
 use App\Support\ApiPayload;
 use App\Support\ApiSync;
+use App\Support\SkhppFoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -133,11 +134,12 @@ class DataController extends Controller
             return $this->notFound();
         }
         $path = $index === 1 ? $s->foto_1 : ($index === 2 ? $s->foto_2 : null);
-        if (!$path || !Storage::disk('public')->exists($path)) {
+        $lokasi = SkhppFoto::lokasi($path);
+        if ($lokasi === null) {
             return ApiClientAuth::error(404, 'file_not_found', 'Foto tidak tersedia.');
         }
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION)) ?: 'jpg';
-        return $this->file(Storage::disk('public')->path($path), "skhpp-{$s->id}-foto-{$index}.{$ext}", Storage::disk('public')->mimeType($path) ?: 'image/jpeg');
+        return $this->file($lokasi, "skhpp-{$s->id}-foto-{$index}.{$ext}", mime_content_type($lokasi) ?: 'image/jpeg');
     }
 
     // ---------------------------------------------------------------- Pengajuan SC

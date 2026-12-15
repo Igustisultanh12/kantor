@@ -3,20 +3,36 @@
 namespace App\Http\Controllers;
 
 use App\Models\SkhppPhotoRequest;
+use App\Support\AksesPemohon;
+use App\Support\IdentitasPemohon;
+use App\Support\SkhppFoto;
+use App\Support\UndanganFotoWa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /** Petugas SKHPP: permintaan pas foto yang diunggah pemohon lewat QR/link sekali pakai. */
 class SkhppPhotoRequestController extends Controller
 {
     public const ATURAN_FOTO = 'image|mimes:jpeg,jpg,png|max:10240';
 
+    /** 08..., 62..., atau +62...; spasi dan strip boleh. */
+    private const ATURAN_WA = ['nullable', 'string', 'max:25', 'regex:/^\s*(\+?62|0)[\s-]?8(?:[\s-]?\d){7,12}\s*$/'];
+    private const PESAN_WA = ['no_wa.regex' => 'Nomor WhatsApp tidak benar. Contoh: 081234567890.'];
+
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
             'nama' => 'required|string|max:255',
+            // Kunci masuk pemohon di ADMINTEL: nomor identitas + tanggal lahir.
+            'jenis_identitas' => 'required|in:NRP,NIP,NIM,NIK',
+            'nomor_identitas' => ['required', 'string', 'max:50', function ($attr, $value, $fail) use ($request) {
+                if (IdentitasPemohon::normal((string) $value, (string) $request->input('jenis_identitas')) === null) {
+                    $fail('Nomor identitas terlalu pendek atau tidak berisi angka.');
+                }
+            }],
+            'tanggal_lahir' => 'required|date_format:Y-m-d|before:today',
+            'no_wa' => self::ATURAN_WA,
             // Data surat boleh kosong: diisi petugas nanti di form SKHPP.
             'pengantar_dari' => 'nullable|string|max:255',
             'pengantar_nomor' => 'nullable|string|max:255',
@@ -33,12 +49,21 @@ class SkhppPhotoRequestController extends Controller
                     $fail('Jenis surat tidak sesuai dengan format SKHPP yang dipilih.');
                 }
             }],
-        ]);
+        ], self::PESAN_WA);
 
         $r = SkhppPhotoRequest::create([...$data, 'status' => 'menunggu_foto', 'created_by' => $request->user()->id]);
         $r->issueLink();
+        UndanganFotoWa::kirim($r);
 
         return response()->json($r->fresh()->toPetugasArray());
+    }
+
+    /** Pemohon terkunci karena terlalu banyak salah mengisi nomor/tanggal lahir di ADMINTEL. */
+    public function bukaKunci(Request $request): JsonResponse
+    {
+        AksesPemohon::bukaKunci($request->validate(['nomor' => 'required|string|max:50'])['nomor']);
+
+        return response()->json(['ok' => true]);
     }
 
     public function show(SkhppPhotoRequest $photoRequest): JsonResponse
@@ -46,9 +71,16 @@ class SkhppPhotoRequestController extends Controller
         return response()->json($photoRequest->toPetugasArray());
     }
 
+    /** Pas foto yang sudah diunggah, untuk pratinjau petugas. */
+    public function foto(SkhppPhotoRequest $photoRequest, int $nomor)
+    {
+        return SkhppFoto::respons($photoRequest->{"foto_{$nomor}"});
+    }
+
     public function relink(SkhppPhotoRequest $photoRequest): JsonResponse
     {
         $this->terkunci($photoRequest, fn (SkhppPhotoRequest $r) => $r->issueLink());
+        UndanganFotoWa::kirim($photoRequest->fresh());
 
         return response()->json($photoRequest->fresh()->toPetugasArray());
     }
@@ -57,12 +89,26 @@ class SkhppPhotoRequestController extends Controller
     public function requestAgain(SkhppPhotoRequest $photoRequest): JsonResponse
     {
         $this->terkunci($photoRequest, function (SkhppPhotoRequest $r) {
-            self::hapusBerkas([$r->foto_1, $r->foto_2]);
+            SkhppFoto::hapus([$r->foto_1, $r->foto_2]);
             $r->forceFill([
                 'foto_1' => null, 'foto_2' => null, 'uploaded_at' => null, 'uploaded_via' => null, 'status' => 'menunggu_foto',
             ])->save();
             $r->issueLink();
         });
+        UndanganFotoWa::kirim($photoRequest->fresh(), ulang: true);
+
+        return response()->json($photoRequest->fresh()->toPetugasArray());
+    }
+
+    /** Kirim (ulang) petunjuk WhatsApp; nomornya bisa diisi atau diperbaiki di sini. */
+    public function kirimWa(Request $request, SkhppPhotoRequest $photoRequest): JsonResponse
+    {
+        $no = $request->validate(['no_wa' => ['required', ...self::ATURAN_WA]], self::PESAN_WA + ['no_wa.required' => 'Isi nomor WhatsApp pemohon.'])['no_wa'];
+        $this->terkunci($photoRequest, function (SkhppPhotoRequest $r) use ($no) {
+            abort_if($r->status !== 'menunggu_foto', 422, 'Foto pemohon sudah diterima.');
+            $r->forceFill(['no_wa' => trim($no)])->save();
+        });
+        UndanganFotoWa::kirim($photoRequest->fresh());
 
         return response()->json($photoRequest->fresh()->toPetugasArray());
     }
@@ -84,7 +130,7 @@ class SkhppPhotoRequestController extends Controller
     public function destroy(SkhppPhotoRequest $photoRequest): JsonResponse
     {
         $this->terkunci($photoRequest, function (SkhppPhotoRequest $r) {
-            self::hapusBerkas([$r->foto_1, $r->foto_2]);
+            SkhppFoto::hapus([$r->foto_1, $r->foto_2]);
             $r->forceFill(['status' => 'batal', 'foto_1' => null, 'foto_2' => null])->save();
             $r->consumeLink();
         });
@@ -111,22 +157,16 @@ class SkhppPhotoRequestController extends Controller
     {
         $lama = [$r->foto_1, $r->foto_2];
         $r->forceFill([
-            'foto_1' => $request->file('foto_1')->store('skhpp_photos', 'public'),
-            'foto_2' => $r->is_pernikahan ? $request->file('foto_2')->store('skhpp_photos', 'public') : null,
+            'foto_1' => SkhppFoto::simpan($request->file('foto_1')),
+            'foto_2' => $r->is_pernikahan ? SkhppFoto::simpan($request->file('foto_2')) : null,
             'uploaded_via' => $via,
             'uploaded_at' => now(),
             'status' => 'foto_diterima',
         ])->save();
         $r->consumeLink();
-        self::hapusBerkas($lama);
+        SkhppFoto::hapus($lama);
     }
 
-    private static function hapusBerkas(array $paths): void
-    {
-        foreach (array_filter($paths) as $p) {
-            Storage::disk('public')->delete($p);
-        }
-    }
 
     private function pastikanTerbuka(SkhppPhotoRequest $r): void
     {

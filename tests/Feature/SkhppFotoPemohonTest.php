@@ -18,9 +18,11 @@ class SkhppFotoPemohonTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public');
+        Storage::fake('local');
         (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_04_100000_add_token_hash_lama_to_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_04_110000_make_letter_details_nullable_on_skhpp_photo_requests_table.php'))->up();
+        (require database_path('migrations/2026_12_15_100000_add_pemohon_identity_columns.php'))->up();
     }
 
     /** @return array{0: SkhppPhotoRequest, 1: string} */
@@ -75,7 +77,7 @@ class SkhppFotoPemohonTest extends TestCase
         $this->assertSame('foto_diterima', $r->status);
         $this->assertSame('pemohon', $r->uploaded_via);
         $this->assertNull(SkhppPhotoRequest::findOpenByToken($token));
-        Storage::disk('public')->assertExists($r->foto_1);
+        Storage::disk('local')->assertExists($r->foto_1);
         $this->get("/foto-skhpp/{$token}?terkirim=1")->assertOk()->assertInertia(fn (Assert $p) => $p
             ->where('state', 'terkirim')->missing('nama'));
         // Dibuka lagi kemudian (tanpa ?terkirim): tetap "Foto sudah diterima".
@@ -92,7 +94,7 @@ class SkhppFotoPemohonTest extends TestCase
         $this->post("/foto-skhpp/{$token}", ['foto_1' => $this->foto('kedua.jpg')])->assertRedirect("/foto-skhpp/{$token}");
 
         $this->assertSame($pertama, $r->fresh()->foto_1);
-        Storage::disk('public')->assertExists($pertama);
+        Storage::disk('local')->assertExists($pertama);
     }
 
     public function test_invalid_file_keeps_link_usable(): void

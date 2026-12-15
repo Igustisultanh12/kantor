@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Models\Skhpp;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 /** Naskah PDF SKHPP (dipakai unduhan PDF dan arsip otomatis di Agenda Surat). */
 class SkhppPdf
@@ -37,11 +36,12 @@ class SkhppPdf
         $skhpp->loadMissing('members');
 
         $foto = function (?string $path): ?array {
-            if (!$path || !Storage::disk('public')->exists($path)) {
+            $bytes = SkhppFoto::isi($path);
+            if ($bytes === null) {
                 return null;
             }
             $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-            return ['bytes' => Storage::disk('public')->get($path), 'ext' => $ext === 'jpg' ? 'jpeg' : $ext];
+            return ['bytes' => $bytes, 'ext' => $ext === 'jpg' ? 'jpeg' : $ext];
         };
 
         // QR TTE (tanda tangan basah: tanpa QR). Tidak diambil saat tes agar tidak bergantung internet.

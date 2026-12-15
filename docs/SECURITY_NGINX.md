@@ -14,6 +14,7 @@ location ~* ^/storage/.*\.(php\d?|phtml|phar|pht|phps|cgi|pl|py|sh)$ {
 
 # 2) Blob backup terenkripsi & cache tidak untuk diunduh langsung
 location ^~ /storage/backups/ { deny all; return 403; }
+location ^~ /storage/skhpp_photos/ { deny all; return 403; }
 location ^~ /storage/office_cache/ { deny all; return 403; }
 location ^~ /storage/cache_thumbs/ { deny all; return 403; }
 location ^~ /storage/cache_arw/ { deny all; return 403; }

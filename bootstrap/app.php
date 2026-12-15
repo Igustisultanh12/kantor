@@ -52,6 +52,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'mobile.auth' => \App\Http\Middleware\MobileApiAuth::class,
             // Kunci klien API + scope untuk /api/v1/* (API Integrasi aplikasi lain)
             'api.client'  => \App\Http\Middleware\ApiClientAuth::class,
+            // Halaman pemohon tanpa login: ditutup/dialihkan setelah ADMINTEL dipakai
+            'pemohon.lama' => \App\Http\Middleware\HalamanPemohonLama::class,
         ]);
 
         // 3. KONFIGURASI STACK MIDDLEWARE WEB

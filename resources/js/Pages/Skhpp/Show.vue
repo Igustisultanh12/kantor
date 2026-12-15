@@ -1,6 +1,8 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { fotoSkhppUrl } from '@/Utils/skhppFoto';
+import TinjauanPemohon from '@/Components/TinjauanPemohon.vue';
 import { ref, computed, onMounted } from 'vue';
 import Swal from 'sweetalert2';
 import { jenisIdentitas, berpangkat, labelIdentitas, jumlahPengikut, teksPengikut, labelPengikut, judulLampiran } from '@/Utils/skhppIdentitas';
@@ -106,6 +108,10 @@ const formatDateIndo = (dateStr) => {
 
     <AuthenticatedLayout>
         <div class="py-6 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div class="bg-white p-4 rounded-3xl border border-slate-100 print:hidden">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-500 mb-2">Pemeriksaan data oleh pemohon (ADMINTEL)</h2>
+                <TinjauanPemohon :skhpp="skhpp" rinci />
+            </div>
             
             <!-- Top Control Bar -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-3xl shadow-xs border border-slate-100">
@@ -331,11 +337,11 @@ const formatDateIndo = (dateStr) => {
                             <!-- Pas Foto Section 4x6 (Nempel Berhimpitan Tanpa Border) -->
                             <div class="flex items-center gap-1 pr-1 shrink-0">
                                 <div v-if="skhpp.foto_1" class="text-center">
-                                    <img :src="'/storage/' + skhpp.foto_1" class="w-[4cm] h-[6cm] object-cover border-none inline-block align-top" />
+                                    <img :src="fotoSkhppUrl(skhpp, 1)" class="w-[4cm] h-[6cm] object-cover border-none inline-block align-top" />
                                     <div v-if="skhpp.is_pernikahan" class="text-[9px] font-normal mt-1 uppercase">Suami</div>
                                 </div>
                                 <div v-if="skhpp.is_pernikahan && skhpp.foto_2" class="text-center">
-                                    <img :src="'/storage/' + skhpp.foto_2" class="w-[4cm] h-[6cm] object-cover border-none inline-block align-top" />
+                                    <img :src="fotoSkhppUrl(skhpp, 2)" class="w-[4cm] h-[6cm] object-cover border-none inline-block align-top" />
                                     <div class="text-[9px] font-normal mt-1 uppercase">Istri</div>
                                 </div>
                             </div>

@@ -8,6 +8,7 @@ use App\Models\SignatureRequest;
 use App\Models\User;
 use App\Models\AppNotification;
 use App\Services\WhatsappService;
+use App\Support\SkhppFoto;
 use App\Support\WaktuTte;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -64,6 +65,10 @@ class SkhppController extends Controller
             // Closure: hanya dihitung bila diminta (muat ulang sebagian lewat realtime/panel tidak menghitung semuanya).
             'permintaanFoto' => fn () => \App\Models\SkhppPhotoRequest::whereIn('status', \App\Models\SkhppPhotoRequest::STATUS_TERBUKA)
                 ->latest('id')->get()->map->toPetugasArray()->values(),
+            // Koreksi pemohon (ADMINTEL) yang belum ditindaklanjuti, dari semua halaman daftar.
+            'koreksiPemohon' => fn () => Skhpp::where('status', 'pending')->where('tinjauan_status', 'koreksi')->latest('tinjauan_at')
+                ->get(['id', 'nama', 'tinjauan_status', 'tinjauan_catatan', 'tinjauan_at'])
+                ->map->only(['id', 'nama', 'tinjauan_status', 'tinjauan_catatan', 'tinjauan_at'])->values(),
             // Format & Jenis Surat untuk form QR permintaan foto (sama dengan form SKHPP)
             'agendaSurat' => fn () => $this->agendaSurat(),
         ]);
@@ -222,10 +227,10 @@ class SkhppController extends Controller
 
         try {
         if ($request->hasFile('foto_1')) {
-            $foto1Path = $fotoBaru[] = $request->file('foto_1')->store('skhpp_photos', 'public');
+            $foto1Path = $fotoBaru[] = SkhppFoto::simpan($request->file('foto_1'));
         }
         if ($request->hasFile('foto_2')) {
-            $foto2Path = $fotoBaru[] = $request->file('foto_2')->store('skhpp_photos', 'public');
+            $foto2Path = $fotoBaru[] = SkhppFoto::simpan($request->file('foto_2'));
         }
 
         $skhpp = Skhpp::create([
@@ -265,7 +270,7 @@ class SkhppController extends Controller
         } catch (\Throwable $e) {
             // SKHPP gagal dibuat: permintaan foto dibuka kembali agar bisa dilanjutkan lagi, foto form dibuang.
             $permintaan?->forceFill(['status' => $statusPermintaanSebelum])->save();
-            Storage::disk('public')->delete($fotoBaru);
+            SkhppFoto::hapus($fotoBaru);
             throw $e;
         }
 
@@ -273,7 +278,7 @@ class SkhppController extends Controller
             $permintaan->forceFill(['skhpp_id' => $skhpp->id])->save();
             // Foto pemohon yang tidak dipakai SKHPP (diganti di form / bukan pernikahan) tidak dibiarkan di server.
             $tidakDipakai = array_diff(array_filter([$permintaan->foto_1, $permintaan->foto_2]), [$foto1Path, $foto2Path]);
-            Storage::disk('public')->delete(array_values($tidakDipakai));
+            SkhppFoto::hapus($tidakDipakai);
         }
 
         // Simpan Anggota Pengikut jika ada
@@ -420,17 +425,15 @@ class SkhppController extends Controller
             && ($request->has('is_mitra_pks') ? $request->boolean('is_mitra_pks') : (bool) $skhpp->is_mitra_pks);
 
         if ($request->hasFile('foto_1')) {
-            if ($skhpp->foto_1 && Storage::disk('public')->exists($skhpp->foto_1)) {
-                Storage::disk('public')->delete($skhpp->foto_1);
-            }
-            $skhpp->foto_1 = $request->file('foto_1')->store('skhpp_photos', 'public');
+            $fotoLama = $skhpp->foto_1;
+            $skhpp->foto_1 = SkhppFoto::simpan($request->file('foto_1'));
+            SkhppFoto::hapus([$fotoLama]);
         }
 
         if ($request->hasFile('foto_2')) {
-            if ($skhpp->foto_2 && Storage::disk('public')->exists($skhpp->foto_2)) {
-                Storage::disk('public')->delete($skhpp->foto_2);
-            }
-            $skhpp->foto_2 = $request->file('foto_2')->store('skhpp_photos', 'public');
+            $fotoLama = $skhpp->foto_2;
+            $skhpp->foto_2 = SkhppFoto::simpan($request->file('foto_2'));
+            SkhppFoto::hapus([$fotoLama]);
         }
 
         $user = auth()->user();
@@ -1024,6 +1027,12 @@ class SkhppController extends Controller
         return back()->with('success', "SKHPP bertanda tangan berhasil diunggah. SKHPP terbit dengan nomor {$formattedNo} (tersinkron ke Agenda Surat).");
     }
 
+    /** Pas foto SKHPP (berkas privat, wajib login). */
+    public function foto(int $id, int $nomor)
+    {
+        return SkhppFoto::respons(Skhpp::findOrFail($id)->{"foto_{$nomor}"});
+    }
+
     /** Buka berkas SKHPP bertanda tangan manual. */
     public function berkasTtdManual($id)
     {
@@ -1184,6 +1193,8 @@ class SkhppController extends Controller
 
         // Data akun pemberi persetujuan/pengaju tidak dikirim ke halaman publik (audit K03).
         $skhpp->unsetRelation('approver')->unsetRelation('submitter');
+        // Lokasi pas foto juga tidak dikirim ke halaman publik.
+        $skhpp->makeHidden(['foto_1', 'foto_2']);
 
         return Inertia::render('Skhpp/Verify', [
             'skhpp' => $skhpp,
@@ -1200,12 +1211,7 @@ class SkhppController extends Controller
         abort_unless(\App\Support\MobileAccess::can(auth()->user(), 'skhpp.delete'), 403, 'Penghapusan SKHPP hanya oleh Admin.');
         $skhpp = Skhpp::findOrFail($id);
 
-        if ($skhpp->foto_1 && Storage::disk('public')->exists($skhpp->foto_1)) {
-            Storage::disk('public')->delete($skhpp->foto_1);
-        }
-        if ($skhpp->foto_2 && Storage::disk('public')->exists($skhpp->foto_2)) {
-            Storage::disk('public')->delete($skhpp->foto_2);
-        }
+        SkhppFoto::hapus([$skhpp->foto_1, $skhpp->foto_2]);
 
         // AuditLog pencabutan/penghapusan SKHPP
         \App\Models\AuditLog::create([
