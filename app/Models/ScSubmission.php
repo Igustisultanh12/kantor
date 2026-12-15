@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 
 class ScSubmission extends Model
 {
@@ -17,9 +16,21 @@ class ScSubmission extends Model
         'is_taken' => 'boolean',
         'taken_at' => 'datetime',
         'tanggal_sc' => 'date',
+        'tanggal_lahir' => 'date:Y-m-d',
         'sc_preview_uploaded_at' => 'datetime',
         'sc_preview_expired_at' => 'datetime',
     ];
+
+    protected $hidden = ['identitas_hash'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (ScSubmission $s) {
+            if (!$s->exists || $s->isDirty(['identifier_number', 'identifier_type'])) {
+                $s->identitas_hash = \App\Support\IdentitasPemohon::dariSc($s);
+            }
+        });
+    }
 
     protected $appends = [
         'stage_title',
@@ -166,9 +177,7 @@ class ScSubmission extends Model
                 $uploadedAt = \Illuminate\Support\Carbon::parse($this->sc_preview_uploaded_at);
                 $expiresTimestamp = $uploadedAt->timestamp + (48 * 3600);
                 if (now()->timestamp >= $expiresTimestamp) {
-                    if (Storage::disk('public')->exists($this->file_sc_preview)) {
-                        Storage::disk('public')->delete($this->file_sc_preview);
-                    }
+                    \App\Support\ScBerkas::hapus($this->file_sc_preview);
                     $this->update([
                         'file_sc_preview' => null,
                         'sc_preview_expired_at' => now(),
@@ -219,7 +228,7 @@ class ScSubmission extends Model
         if (!$this->file_skhpp) {
             return null;
         }
-        return asset('storage/' . $this->file_skhpp);
+        return "/sc-submissions/{$this->id}/berkas/skhpp";
     }
 
     public function getFileScPreviewUrlAttribute(): ?string
@@ -227,7 +236,7 @@ class ScSubmission extends Model
         if (!$this->file_sc_preview || !$this->is_sc_preview_available) {
             return null;
         }
-        return asset('storage/' . $this->file_sc_preview);
+        return "/sc-submissions/{$this->id}/berkas/pratinjau";
     }
     public function getTanggalScFormattedAttribute(): string
     {
@@ -302,6 +311,14 @@ class ScSubmission extends Model
                     });
                 }
 
+                foreach (['tanggal_lahir' => 'date', 'identitas_hash' => 'string'] as $kolom => $tipe) {
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('sc_submissions', $kolom)) {
+                        \Illuminate\Support\Facades\Schema::table('sc_submissions', function (\Illuminate\Database\Schema\Blueprint $table) use ($kolom, $tipe) {
+                            $tipe === 'date' ? $table->date($kolom)->nullable() : $table->string($kolom, 64)->nullable()->index();
+                        });
+                    }
+                }
+
                 // Bila tabel masih kosong (0 berkas), reset dan bangun ulang secara bersih sempurna
                 $count = 0;
                 try {
@@ -329,6 +346,8 @@ class ScSubmission extends Model
                     $table->string('pangkat_korps')->nullable();
                     $table->string('identifier_type')->default('nrp');
                     $table->string('identifier_number')->nullable()->index();
+                    $table->date('tanggal_lahir')->nullable();
+                    $table->string('identitas_hash', 64)->nullable()->index();
                     $table->string('kesatuan')->nullable();
                     $table->string('jabatan')->nullable();
                     $table->string('phone')->nullable();

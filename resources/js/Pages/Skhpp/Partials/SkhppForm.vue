@@ -19,7 +19,7 @@ const p = props.permintaan;
 const s = props.skhpp || (p ? {
     nama: p.nama, is_pernikahan: p.is_pernikahan, kegiatan: p.kegiatan,
     kategori_personel: p.format === 'perusahaan' ? 'perusahaan' : undefined,
-    letter_sub_category_id: p.letter_sub_category_id || '',
+    letter_sub_category_id: p.letter_sub_category_id || '', tanggal_lahir: p.tanggal_lahir || '',
 } : {});
 
 const form = useForm({
@@ -56,7 +56,7 @@ const form = useForm({
 const format = ref(s.kategori_personel === 'perusahaan' ? 'perusahaan' : 'dinas');
 
 // Identitas: dropdown jenis + nomor; pangkat hanya untuk NRP/NIP.
-const identitas = reactive(props.skhpp ? uraiIdentitas(props.skhpp) : { jenis: format.value === 'perusahaan' ? 'NIK' : 'NRP', pangkat: '', nomor: '' });
+const identitas = reactive(props.skhpp ? uraiIdentitas(props.skhpp) : { jenis: p?.jenis_identitas || (format.value === 'perusahaan' ? 'NIK' : 'NRP'), pangkat: '', nomor: p?.nomor_identitas || '' });
 const punyaPangkat = computed(() => berpangkat(identitas.jenis));
 
 const agenda = computed(() => props.agendaSurat[format.value] || { kode: '', nama: '', jenis: [] });

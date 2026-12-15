@@ -16,13 +16,13 @@ class SkhppPhotoRequest extends Model
     public const STATUS_TERBUKA = ['menunggu_foto', 'foto_diterima'];
 
     protected $fillable = [
-        'nama', 'pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan', 'is_pernikahan',
+        'nama', 'jenis_identitas', 'nomor_identitas', 'tanggal_lahir', 'pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan', 'is_pernikahan',
         'format', 'letter_sub_category_id',
         'token_hash', 'token_hash_lama', 'token', 'expires_at', 'foto_1', 'foto_2', 'uploaded_at', 'uploaded_via',
         'status', 'skhpp_id', 'created_by',
     ];
 
-    protected $hidden = ['token', 'token_hash', 'token_hash_lama'];
+    protected $hidden = ['token', 'token_hash', 'token_hash_lama', 'nomor_identitas', 'tanggal_lahir', 'identitas_hash'];
 
     protected $casts = [
         'is_pernikahan' => 'boolean',
@@ -30,7 +30,26 @@ class SkhppPhotoRequest extends Model
         'expires_at' => 'datetime',
         'uploaded_at' => 'datetime',
         'token' => 'encrypted',
+        'nomor_identitas' => 'encrypted',
+        'tanggal_lahir' => 'encrypted', // teks Y-m-d
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (SkhppPhotoRequest $r) {
+            if ($r->isDirty(['nomor_identitas', 'jenis_identitas'])) {
+                $r->identitas_hash = \App\Support\IdentitasPemohon::hash($r->nomor_identitas, $r->jenis_identitas);
+            }
+        });
+    }
+
+    /** Link untuk pemohon: ADMINTEL bila sudah dipakai (token setelah "#" tidak tercatat di log server), selain itu SINDEN. */
+    public static function urlPemohon(string $token): string
+    {
+        $admintel = config('services.admintel.url');
+
+        return $admintel ? "{$admintel}/foto#{$token}" : route('foto-skhpp.show', $token);
+    }
 
     /** Buat link baru (link lama otomatis tidak berlaku); kembalikan URL absolut. */
     public function issueLink(): string
@@ -44,7 +63,7 @@ class SkhppPhotoRequest extends Model
             'expires_at' => now()->addHours(self::MASA_LINK_JAM),
         ])->save();
 
-        return route('foto-skhpp.show', $token);
+        return self::urlPemohon($token);
     }
 
     public static function findOpenByToken(string $token): ?self
@@ -62,7 +81,7 @@ class SkhppPhotoRequest extends Model
 
     public function link(): ?string
     {
-        return $this->linkTerbuka() && $this->token ? route('foto-skhpp.show', $this->token) : null;
+        return $this->linkTerbuka() && $this->token ? self::urlPemohon($this->token) : null;
     }
 
     /**
@@ -90,6 +109,9 @@ class SkhppPhotoRequest extends Model
         return [
             'id' => $this->id,
             'nama' => $this->nama,
+            'jenis_identitas' => $this->jenis_identitas,
+            'nomor_identitas' => $this->nomor_identitas,
+            'tanggal_lahir' => $this->tanggal_lahir,
             'pengantar_dari' => $this->pengantar_dari,
             'pengantar_nomor' => $this->pengantar_nomor,
             'pengantar_tanggal' => $this->pengantar_tanggal?->format('Y-m-d'),

@@ -48,6 +48,7 @@ curl -H "Authorization: Bearer $SISINDEN_KEY" https://sisinden.my.id/api/v1/ping
 | `letters.read` | Surat & telegram (`/letters`), buku nomor surat keluar (`/letter-numbers`) |
 | `skhpp.read` | SKHPP (`/skhpp`) |
 | `sc.read` | Pengajuan SC (`/sc-submissions`) |
+| `pemohon.access` | Layanan pemohon untuk ADMINTEL (bagian 6). Tidak membuka data massal |
 | `storage.read` | Lihat & unduh Penyimpanan |
 | `storage.write` | Unggah, buat folder, ganti nama, pindah |
 | `storage.delete` | Hapus berkas/folder |
@@ -245,3 +246,31 @@ $ok = hash_equals('sha256=' . hash_hmac('sha256', $timestamp . '.' . $body, $sec
   HP/browser atau repositori kode.
 - Minta Admin membatasi IP aplikasi Anda bila alamatnya tetap.
 - Permintaan dengan kunci Anda tercatat (waktu, path, status, IP), termasuk yang ditolak, dan bisa dilihat Admin.
+
+---
+
+## 6. Layanan pemohon (ADMINTEL)
+
+Hak `pemohon.access`, awalan `/pemohon`. Kunci API saja tidak membuka data apa pun: pemohon harus masuk dulu dengan nomor
+identitas dan tanggal lahir yang cocok. Berikan **hanya** hak ini kepada ADMINTEL, dan batasi ke IP servernya.
+
+| Endpoint | Isi |
+|---|---|
+| `POST /pemohon/masuk` | `{ "nomor": "22608/P", "tanggal_lahir": "1990-05-17" }` menghasilkan `data.token`. Header `X-Pemohon-Ip` = IP pemohon (untuk batas percobaan) |
+| `POST /pemohon/qr` | `{ "token": "<token QR>" }` menghasilkan token yang hanya membuka satu permintaan foto |
+| `POST /pemohon/keluar` | Cabut token |
+| `GET /pemohon/ringkasan` | Nama dan status tiap layanan |
+| `GET /pemohon/sc` · `GET /pemohon/sc/{id}/pratinjau` | Pengajuan SC · PDF ber-watermark |
+| `GET /pemohon/foto` · `POST /pemohon/foto/{id}` | Permintaan foto beserta `izin` · unggah `foto_1`/`foto_2` dengan header `X-Pemohon-Izin` (24 jam) |
+| `GET /pemohon/skhpp` · `POST /pemohon/skhpp/{id}/tinjauan` | Data untuk diperiksa · `{ "versi", "hasil": "benar"\|"koreksi", "koreksi": [{ "kunci", "isi" }] }` |
+
+Token dikirim di header `X-Pemohon-Akses`, berlaku 15 menit sejak terakhir dipakai dan paling lama 2 jam.
+
+| HTTP | `code` | Arti |
+|---|---|---|
+| 404 | `belum_terinput` | Nomor dan tanggal lahir tidak cocok dengan data mana pun |
+| 429 | `terkunci` | Terlalu banyak salah (5 per 15 menit atau 10 per 24 jam per nomor; 20 per 15 menit per IP). `tunggu` = detik |
+| 401 | `akses_berakhir` | Token habis atau dicabut |
+| 403 | `akses_terbatas` | Token dari QR dipakai untuk SC atau data SKHPP |
+| 410 | `link_tidak_berlaku` · `sudah_terkirim` · `izin_tidak_berlaku` · `pratinjau_berakhir` | Link, izin, atau pratinjau sudah berakhir |
+| 409 | `data_berubah` · `tidak_bisa_ditinjau` | Petugas baru mengubah data · SKHPP sudah disahkan atau dikembalikan |

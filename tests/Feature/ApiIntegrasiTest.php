@@ -79,6 +79,7 @@ class ApiIntegrasiTest extends TestCase
         });
         (require database_path('migrations/2026_12_10_100000_create_api_integration_tables.php'))->up();
         (require database_path('migrations/2026_12_14_100000_add_is_reclassified_to_api_tombstones_table.php'))->up();
+        (require database_path('migrations/2026_12_15_100000_add_pemohon_identity_columns.php'))->up();
         DB::table('categories')->insert(['id' => 1, 'name' => 'Surat Biasa', 'code' => 'B']);
     }
 

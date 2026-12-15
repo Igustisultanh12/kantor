@@ -26,6 +26,7 @@ class SpJagaRevisiTest extends TestCase
         (require database_path('migrations/2026_08_07_120000_create_app_notifications_table.php'))->up();
         // Halaman verifikasi QR memeriksa kode SKHPP lebih dulu.
         (require database_path('migrations/2026_08_05_130000_create_skhpps_and_skhpp_members_tables.php'))->up();
+        (require database_path('migrations/2026_12_15_100000_add_pemohon_identity_columns.php'))->up();
     }
 
     private function spTerbit(int $pembuatId, string $kode = 'TTE-SPJAGA-UJI-ASLI'): SpJaga

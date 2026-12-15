@@ -86,10 +86,10 @@ Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirectToGoo
 Route::get('/auth/google/callback', [GoogleAuthController::class, 'handleGoogleCallback'])->name('auth.google.callback');
 
 // --- FITUR TRACKING PENGAJUAN SC (AKSES PUBLIK TANPA LOGIN) ---
-Route::get('/tracking-sc', [PublicTrackingController::class, 'index'])->name('tracking-sc.index');
-Route::post('/tracking-sc/token', [PublicTrackingController::class, 'generatePreviewToken'])->name('tracking-sc.token');
-Route::get('/tracking-sc/stream/{token}', [PublicTrackingController::class, 'streamSecurePdf'])->name('tracking-sc.stream');
-Route::get('/tracking-sc/{tracking_code}/preview-pdf', [PublicTrackingController::class, 'previewPdf'])->name('tracking-sc.preview-pdf');
+Route::get('/tracking-sc', [PublicTrackingController::class, 'index'])->middleware('pemohon.lama:beranda')->name('tracking-sc.index');
+Route::post('/tracking-sc/token', [PublicTrackingController::class, 'generatePreviewToken'])->middleware('pemohon.lama')->name('tracking-sc.token');
+Route::get('/tracking-sc/stream/{token}', [PublicTrackingController::class, 'streamSecurePdf'])->middleware('pemohon.lama')->name('tracking-sc.stream');
+Route::get('/tracking-sc/{tracking_code}/preview-pdf', [PublicTrackingController::class, 'previewPdf'])->middleware('pemohon.lama')->name('tracking-sc.preview-pdf');
 
 // --- FITUR ABSENSI RAPAT TERBUKA (AKSES PUBLIK TANPA LOGIN) ---
 Route::get('/absen/{uuid}', [OpenMeetingController::class, 'publicForm'])->name('absen.public');
@@ -287,6 +287,7 @@ Route::middleware('auth')->group(function () {
     Route::get('sc-submissions/export-pdf', [ScSubmissionController::class, 'exportPdf'])->name('sc-submissions.pdf');
     Route::post('sc-submissions/sync-skhpp', [ScSubmissionController::class, 'syncFromApprovedSkhpp'])->name('sc-submissions.sync-skhpp');
     Route::post('sc-submissions/notify-sintel', [ScSubmissionController::class, 'sendSintelNotification'])->middleware('throttle:10,1')->name('sc-submissions.notify-sintel');
+    Route::get('sc-submissions/{id}/berkas/{jenis}', [ScSubmissionController::class, 'berkas'])->whereNumber('id')->whereIn('jenis', ['skhpp', 'pratinjau'])->name('sc-submissions.berkas');
     Route::post('sc-submissions/{id}/toggle-taken', [ScSubmissionController::class, 'toggleTaken'])->name('sc-submissions.toggle-taken');
     Route::post('sc-submissions/{id}/update-stage', [ScSubmissionController::class, 'updateStage'])->name('sc-submissions.update-stage');
     Route::resource('sc-submissions', ScSubmissionController::class)->except(['create', 'edit', 'show']);
@@ -605,6 +606,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/skhpp', [SkhppController::class, 'index'])->name('skhpp.index');
     Route::get('/skhpp/create', [SkhppController::class, 'create'])->name('skhpp.create');
     // Permintaan pas foto: pemohon mengunggah lewat QR/link sekali pakai, atau petugas mengunggah sendiri
+    Route::post('/skhpp/pemohon/buka-kunci', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'bukaKunci'])->middleware('throttle:20,1')->name('skhpp.pemohon.buka-kunci');
     Route::post('/skhpp/permintaan-foto', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'store'])->name('skhpp.photo-requests.store');
     Route::get('/skhpp/permintaan-foto/{photoRequest}', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'show'])->name('skhpp.photo-requests.show');
     Route::post('/skhpp/permintaan-foto/{photoRequest}/link-baru', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'relink'])->name('skhpp.photo-requests.relink');
@@ -651,8 +653,8 @@ Route::get('/verify/{code}', [DocVerificationController::class, 'verifyGeneral']
 // Jalur Verifikasi Publik QR Code Scan TTD Komandan SKHPP
 Route::get('/verify-skhpp/{code}', [SkhppController::class, 'verify'])->name('skhpp.verify');
 // Unggah pas foto SKHPP oleh pemohon lewat QR/link sekali pakai (tanpa login)
-Route::get('/foto-skhpp/{token}', [\App\Http\Controllers\SkhppFotoPemohonController::class, 'show'])->name('foto-skhpp.show');
-Route::post('/foto-skhpp/{token}', [\App\Http\Controllers\SkhppFotoPemohonController::class, 'store'])->middleware('throttle:20,1')->name('foto-skhpp.store');
+Route::get('/foto-skhpp/{token}', [\App\Http\Controllers\SkhppFotoPemohonController::class, 'show'])->middleware('pemohon.lama:foto')->name('foto-skhpp.show');
+Route::post('/foto-skhpp/{token}', [\App\Http\Controllers\SkhppFotoPemohonController::class, 'store'])->middleware(['pemohon.lama', 'throttle:20,1'])->name('foto-skhpp.store');
 
 // =====================================================================
 // SULTAN CONFIG: GATEWAY OPEN API PENERIMA BERKAS FISIK LINTAS VPS (BEARER TOKEN)

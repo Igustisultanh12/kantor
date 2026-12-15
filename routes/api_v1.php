@@ -12,6 +12,7 @@
 */
 
 use App\Http\Controllers\API\V1\DataController;
+use App\Http\Controllers\API\V1\PemohonController;
 use App\Http\Controllers\API\V1\StorageController;
 use App\Http\Controllers\API\V1\SyncController;
 use Illuminate\Support\Facades\Route;
@@ -46,6 +47,20 @@ Route::prefix('api/v1')->name('api.v1.')->group(function () {
         Route::get('/sc-submissions', [DataController::class, 'scIndex'])->name('sc.index');
         Route::get('/sc-submissions/ids', [DataController::class, 'scIds'])->name('sc.ids');
         Route::get('/sc-submissions/{id}', [DataController::class, 'sc'])->whereNumber('id')->name('sc.show');
+    });
+
+    // ADMINTEL: data satu pemohon setelah nomor identitas + tanggal lahirnya cocok (lihat AksesPemohon)
+    Route::middleware('api.client:pemohon.access')->prefix('pemohon')->name('pemohon.')->group(function () {
+        Route::post('/masuk', [PemohonController::class, 'masuk'])->name('masuk');
+        Route::post('/qr', [PemohonController::class, 'qr'])->name('qr');
+        Route::post('/keluar', [PemohonController::class, 'keluar'])->name('keluar');
+        Route::get('/ringkasan', [PemohonController::class, 'ringkasan'])->name('ringkasan');
+        Route::get('/sc', [PemohonController::class, 'sc'])->name('sc');
+        Route::get('/sc/{id}/pratinjau', [PemohonController::class, 'scPratinjau'])->whereNumber('id')->name('sc.pratinjau');
+        Route::get('/foto', [PemohonController::class, 'foto'])->name('foto');
+        Route::post('/foto/{id}', [PemohonController::class, 'unggahFoto'])->whereNumber('id')->name('foto.unggah');
+        Route::get('/skhpp', [PemohonController::class, 'skhpp'])->name('skhpp');
+        Route::post('/skhpp/{id}/tinjauan', [PemohonController::class, 'tinjauan'])->whereNumber('id')->name('skhpp.tinjauan');
     });
 
     // Penyimpanan (PC Backup)

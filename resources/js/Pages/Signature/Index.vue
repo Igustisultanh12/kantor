@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, router, usePage, Link } from '@inertiajs/vue3';
 import { fotoSkhppUrl } from '@/Utils/skhppFoto';
+import TinjauanPemohon from '@/Components/TinjauanPemohon.vue';
 import { ref, shallowRef, markRaw, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import Swal from 'sweetalert2';
 import interact from 'interactjs';
@@ -804,6 +805,7 @@ const getStatusClass = (status) => {
                   <span :class="getStatusClass(skhpp.status)" class="px-3 py-1 rounded-full text-[9px] font-black border uppercase">
                     {{ skhpp.status === 'approved' ? 'DISETUJUI' : (skhpp.status === 'rejected' ? 'REVISI' : 'PENDING TTD') }}
                   </span>
+                  <TinjauanPemohon :skhpp="skhpp" class="mt-1" />
                 </td>
                 <td class="p-4 text-right">
                   <div class="flex justify-end gap-2 items-center">

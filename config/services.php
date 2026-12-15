@@ -61,6 +61,13 @@ return [
         'lan_hosts' => array_values(array_filter(array_map(fn ($h) => strtolower(trim($h)), explode(',', (string) env('API_WEBHOOK_LAN_HOSTS', ''))))),
     ],
 
+    // ADMINTEL: aplikasi pemohon di luar SINDEN. URL kosong = halaman pemohon lama di SINDEN tetap dipakai.
+    'admintel' => [
+        'url' => rtrim((string) env('ADMINTEL_URL', ''), '/'),
+        // Kunci HMAC nomor identitas. Kosong = diturunkan dari APP_KEY. Bila diganti: pemohon:isi-identitas --simpan.
+        'identitas_key' => env('IDENTITAS_HASH_KEY'),
+    ],
+
     // Token integrasi portal PESS (wajib diisi di .env produksi; tanpa nilai bawaan).
     'pess' => [
         'token' => env('PESS_API_TOKEN'),

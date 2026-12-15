@@ -312,6 +312,7 @@ const createForm = ref({
     pangkat_korps: '',
     identifier_type: 'nrp',
     identifier_number: '',
+    tanggal_lahir: '',
     kesatuan: '',
     jabatan: '',
     phone: '',
@@ -332,6 +333,7 @@ const resetCreateForm = () => {
         pangkat_korps: '',
         identifier_type: 'nrp',
         identifier_number: '',
+        tanggal_lahir: '',
         kesatuan: '',
         jabatan: '',
         phone: '',
@@ -474,7 +476,7 @@ const isPreviewModalOpen = ref(false);
 const activeSubmissionForPreview = ref(null);
 const previewPdfUrl = computed(() => {
     if (!activeSubmissionForPreview.value || !activeSubmissionForPreview.value.is_sc_preview_available) return null;
-    return route('tracking-sc.preview-pdf', activeSubmissionForPreview.value.tracking_code) + '#toolbar=0&navpanes=0&scrollbar=1';
+    return route('sc-submissions.berkas', [activeSubmissionForPreview.value.id, 'pratinjau']) + '#toolbar=0&navpanes=0&scrollbar=1';
 });
 
 const openPreviewModal = (sub) => {
@@ -542,6 +544,7 @@ const openEditModal = (sub) => {
         pangkat_korps: sub.pangkat_korps || '',
         identifier_type: sub.identifier_type,
         identifier_number: sub.identifier_number,
+        tanggal_lahir: sub.tanggal_lahir || '',
         kesatuan: sub.kesatuan || '',
         jabatan: sub.jabatan || '',
         phone: sub.phone || '',
@@ -1000,6 +1003,7 @@ const formatDateTime = (dateStr) => {
                                     <div class="text-[10px] text-slate-500 font-mono truncate max-w-[200px]">
                                         {{ sub.pangkat_korps ? sub.pangkat_korps + ' - ' : '' }}{{ sub.identifier_type.toUpperCase() }}. {{ sub.identifier_number }}
                                     </div>
+                                    <div v-if="!sub.tanggal_lahir && !sub.skhpp?.tanggal_lahir" class="text-[9px] font-bold text-amber-700 mt-0.5" title="Pemohon belum bisa melacak lewat ADMINTEL. Lengkapi lewat tombol Edit.">Tanggal lahir belum diisi</div>
                                     <div v-if="sub.tanggal_sc" class="text-[9px] text-slate-400 font-mono mt-0.5">
                                         Tgl SC: {{ sub.tanggal_sc_formatted || formatDate(sub.tanggal_sc) }}
                                     </div>
@@ -1310,6 +1314,12 @@ const formatDateTime = (dateStr) => {
                                     class="w-full text-xs font-mono font-bold p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500"
                                 />
                                 <span class="text-[10px] text-slate-400 block px-1">*Nomor ini digunakan pemohon untuk mengecek status berkas di portal publik tanpa login.</span>
+                            </div>
+
+                            <div class="space-y-1 sm:col-span-2">
+                                <label for="sc-lahir" class="text-[10px] font-black uppercase tracking-wider text-slate-500">Tanggal Lahir Pemohon</label>
+                                <input id="sc-lahir" type="date" v-model="createForm.tanggal_lahir" class="w-full text-xs font-bold p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500" />
+                                <span class="text-[10px] text-slate-400 block px-1">*Diperlukan supaya pemohon bisa melacak berkas lewat ADMINTEL.</span>
                             </div>
 
                             <!-- Kesatuan -->
@@ -1838,6 +1848,10 @@ const formatDateTime = (dateStr) => {
                                     required
                                     class="w-full text-xs font-mono font-bold p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white"
                                 />
+                            </div>
+                            <div class="space-y-1">
+                                <label for="sc-lahir-edit" class="text-[10px] font-black uppercase tracking-wider text-slate-500">Tanggal Lahir</label>
+                                <input id="sc-lahir-edit" type="date" v-model="editForm.tanggal_lahir" class="w-full text-xs font-bold p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white" />
                             </div>
                         </div>
 

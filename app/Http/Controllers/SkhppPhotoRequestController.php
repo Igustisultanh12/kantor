@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\SkhppPhotoRequest;
+use App\Support\AksesPemohon;
+use App\Support\IdentitasPemohon;
 use App\Support\SkhppFoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,6 +19,14 @@ class SkhppPhotoRequestController extends Controller
     {
         $data = $request->validate([
             'nama' => 'required|string|max:255',
+            // Kunci masuk pemohon di ADMINTEL: nomor identitas + tanggal lahir.
+            'jenis_identitas' => 'required|in:NRP,NIP,NIM,NIK',
+            'nomor_identitas' => ['required', 'string', 'max:50', function ($attr, $value, $fail) use ($request) {
+                if (IdentitasPemohon::normal((string) $value, (string) $request->input('jenis_identitas')) === null) {
+                    $fail('Nomor identitas terlalu pendek atau tidak berisi angka.');
+                }
+            }],
+            'tanggal_lahir' => 'required|date_format:Y-m-d|before:today',
             // Data surat boleh kosong: diisi petugas nanti di form SKHPP.
             'pengantar_dari' => 'nullable|string|max:255',
             'pengantar_nomor' => 'nullable|string|max:255',
@@ -39,6 +49,14 @@ class SkhppPhotoRequestController extends Controller
         $r->issueLink();
 
         return response()->json($r->fresh()->toPetugasArray());
+    }
+
+    /** Pemohon terkunci karena terlalu banyak salah mengisi nomor/tanggal lahir di ADMINTEL. */
+    public function bukaKunci(Request $request): JsonResponse
+    {
+        AksesPemohon::bukaKunci($request->validate(['nomor' => 'required|string|max:50'])['nomor']);
+
+        return response()->json(['ok' => true]);
     }
 
     public function show(SkhppPhotoRequest $photoRequest): JsonResponse

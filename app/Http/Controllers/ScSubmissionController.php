@@ -9,10 +9,10 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use App\Services\WhatsappService;
 use App\Models\User;
+use App\Support\ScBerkas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -273,6 +273,7 @@ class ScSubmissionController extends Controller
             'pangkat_korps' => 'nullable|string|max:100',
             'identifier_type' => 'required|in:nrp,nip,nik,nim',
             'identifier_number' => 'required|string|max:50',
+            'tanggal_lahir' => 'nullable|date_format:Y-m-d|before:today',
             'kesatuan' => 'nullable|string|max:255',
             'jabatan' => 'nullable|string|max:255',
             'phone' => 'nullable|string|max:50',
@@ -298,7 +299,7 @@ class ScSubmissionController extends Controller
             // Penanganan Unggah PDF SKHPP Tanda Tangan Basah
             $fileSkhppPath = null;
             if ($request->hasFile('file_skhpp')) {
-                $fileSkhppPath = $request->file('file_skhpp')->store('sc_documents', 'public');
+                $fileSkhppPath = ScBerkas::simpan($request->file('file_skhpp'));
             }
 
             $allFields = [
@@ -308,6 +309,7 @@ class ScSubmissionController extends Controller
                 'nama' => $validated['nama'],
                 'identifier_type' => $validated['identifier_type'],
                 'identifier_number' => trim($validated['identifier_number']),
+                'tanggal_lahir' => $validated['tanggal_lahir'] ?? null,
                 'current_stage' => $stage,
                 'status' => $stage === 10 ? 'selesai' : ($validated['status'] ?? 'proses'),
                 'pangkat_korps' => $validated['pangkat_korps'] ?? null,
@@ -418,7 +420,7 @@ class ScSubmissionController extends Controller
                 try {
                     $pangkatNama = trim(($submission->pangkat_korps ? $submission->pangkat_korps . ' ' : '') . $submission->nama);
                     $identitasLabel = strtoupper($submission->identifier_type ?? 'NRP');
-                    $trackingUrl = route('tracking-sc.index');
+                    $trackingUrl = (config('services.admintel.url') ?: route('tracking-sc.index'));
 
                     $waMessage = "*PEMBERITAHUAN PENGAJUAN SECURITY CLEARANCE (SC)*\n" .
                                  "*DENINTEL KODAERAL V*\n\n" .
@@ -431,7 +433,7 @@ class ScSubmissionController extends Controller
                                  "- *Tahap Saat Ini:* Tahap {$stage}: {$stageInfo['title']}\n\n" .
                                  "Anda dapat memantau posisi dan perkembangan berkas secara transparan tanpa harus login melalui tautan resmi:\n" .
                                  "{$trackingUrl}\n\n" .
-                                 "*(Cukup masukkan {$identitasLabel} Anda pada halaman tersebut untuk melihat posisi berkas)*.\n\n" .
+                                 "*(Cukup masukkan {$identitasLabel}" . (config('services.admintel.url') ? ' dan tanggal lahir' : '') . " Anda pada halaman tersebut untuk melihat posisi berkas)*.\n\n" .
                                  "Demikian pemberitahuan ini disampaikan. Terima kasih.";
 
                     WhatsappService::sendMessage($targetPhone, $waMessage);
@@ -492,18 +494,14 @@ class ScSubmissionController extends Controller
 
         // Unggah PDF SKHPP Tanda Tangan Basah
         if ($request->hasFile('file_skhpp')) {
-            if ($submission->file_skhpp && Storage::disk('public')->exists($submission->file_skhpp)) {
-                Storage::disk('public')->delete($submission->file_skhpp);
-            }
-            $updateData['file_skhpp'] = $request->file('file_skhpp')->store('sc_documents', 'public');
+            ScBerkas::hapus($submission->file_skhpp);
+            $updateData['file_skhpp'] = ScBerkas::simpan($request->file('file_skhpp'));
         }
 
         // Unggah Softfile PDF Hasil SC oleh Petugas Sintel (Masa Berlaku 2x24 Jam)
         if ($request->hasFile('file_sc_preview')) {
-            if ($submission->file_sc_preview && Storage::disk('public')->exists($submission->file_sc_preview)) {
-                Storage::disk('public')->delete($submission->file_sc_preview);
-            }
-            $uploadedPath = $request->file('file_sc_preview')->store('sc_documents', 'public');
+            ScBerkas::hapus($submission->file_sc_preview);
+            $uploadedPath = ScBerkas::simpan($request->file('file_sc_preview'));
 
             // Terapkan stempel fisik watermark PETINJAU secara permanen ke dalam PDF
             $watermarkedPath = \App\Services\PdfWatermarkService::applyWatermark($uploadedPath);
@@ -545,7 +543,7 @@ class ScSubmissionController extends Controller
             try {
                 $pangkatNama = trim(($submission->pangkat_korps ? $submission->pangkat_korps . ' ' : '') . $submission->nama);
                 $identitasLabel = strtoupper($submission->identifier_type ?? 'NRP');
-                $trackingUrl = route('tracking-sc.index');
+                $trackingUrl = (config('services.admintel.url') ?: route('tracking-sc.index'));
 
                 $waMessage = "*UPDATE TAHAPAN SECURITY CLEARANCE (SC)*\n" .
                              "*DENINTEL KODAERAL V*\n\n" .
@@ -555,7 +553,7 @@ class ScSubmissionController extends Controller
                              "- *Status:* " . strtoupper($status) . "\n" .
                              (!empty($validated['notes']) ? "- *Catatan Petugas:* {$validated['notes']}\n" : "") .
                              "- *Tautan Pengecekan:* {$trackingUrl}\n\n" .
-                             "*(Masukkan {$identitasLabel}: {$submission->identifier_number} pada formulir pelacakan)*\n\n" .
+                             "*(Masukkan {$identitasLabel}: {$submission->identifier_number} " . (config('services.admintel.url') ? 'dan tanggal lahir ' : '') . "pada formulir pelacakan)*\n\n" .
                              "Demikian pemberitahuan ini disampaikan. Terima kasih.";
 
                 WhatsappService::sendMessage($targetPhone, $waMessage);
@@ -580,6 +578,7 @@ class ScSubmissionController extends Controller
             'pangkat_korps' => 'nullable|string|max:100',
             'identifier_type' => 'required|in:nrp,nip,nik,nim',
             'identifier_number' => 'required|string|max:50',
+            'tanggal_lahir' => 'nullable|date_format:Y-m-d|before:today',
             'kesatuan' => 'nullable|string|max:255',
             'jabatan' => 'nullable|string|max:255',
             'phone' => 'nullable|string|max:50',
@@ -593,17 +592,13 @@ class ScSubmissionController extends Controller
         ]);
 
         if ($request->hasFile('file_skhpp')) {
-            if ($submission->file_skhpp && Storage::disk('public')->exists($submission->file_skhpp)) {
-                Storage::disk('public')->delete($submission->file_skhpp);
-            }
-            $validated['file_skhpp'] = $request->file('file_skhpp')->store('sc_documents', 'public');
+            ScBerkas::hapus($submission->file_skhpp);
+            $validated['file_skhpp'] = ScBerkas::simpan($request->file('file_skhpp'));
         }
 
         if ($request->hasFile('file_sc_preview')) {
-            if ($submission->file_sc_preview && Storage::disk('public')->exists($submission->file_sc_preview)) {
-                Storage::disk('public')->delete($submission->file_sc_preview);
-            }
-            $validated['file_sc_preview'] = $request->file('file_sc_preview')->store('sc_documents', 'public');
+            ScBerkas::hapus($submission->file_sc_preview);
+            $validated['file_sc_preview'] = ScBerkas::simpan($request->file('file_sc_preview'));
             $validated['sc_preview_uploaded_at'] = now();
             $validated['sc_preview_expired_at'] = null;
         }
@@ -611,6 +606,19 @@ class ScSubmissionController extends Controller
         $submission->update($validated);
 
         return redirect()->back()->with('success', "Lapor! Perubahan data pemohon {$submission->nama} berhasil disimpan.");
+    }
+
+    /** PDF SKHPP bertanda tangan atau petinjau SC untuk petugas (wajib login; berkas di luar web root). */
+    public function berkas($id, string $jenis)
+    {
+        $s = ScSubmission::findOrFail($id);
+        if ($jenis === 'skhpp') {
+            return ScBerkas::respons($s->file_skhpp, 'SKHPP.pdf');
+        }
+        abort_if($s->checkAndPurgeExpiredPreview() || !$s->is_sc_preview_available, 410, 'Masa berlaku petinjau berkas Security Clearance (2x24 jam) telah berakhir.');
+        $path = \App\Services\PdfWatermarkService::applyWatermark($s->file_sc_preview) ?? $s->file_sc_preview;
+
+        return ScBerkas::respons($path, 'PETINJAU_KEDINASAN.pdf');
     }
 
     /**
@@ -622,18 +630,8 @@ class ScSubmissionController extends Controller
         $submission = ScSubmission::findOrFail($id);
         $nama = $submission->nama;
 
-        if ($submission->file_skhpp && Storage::disk('public')->exists($submission->file_skhpp)) {
-            Storage::disk('public')->delete($submission->file_skhpp);
-        }
-        if ($submission->file_sc_preview) {
-            if (Storage::disk('public')->exists($submission->file_sc_preview)) {
-                Storage::disk('public')->delete($submission->file_sc_preview);
-            }
-            $wmPath = 'sc_documents/wm_' . basename($submission->file_sc_preview);
-            if (Storage::disk('public')->exists($wmPath)) {
-                Storage::disk('public')->delete($wmPath);
-            }
-        }
+        ScBerkas::hapus($submission->file_skhpp);
+        ScBerkas::hapus($submission->file_sc_preview);
 
         $submission->delete();
 

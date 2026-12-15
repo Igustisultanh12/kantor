@@ -5,6 +5,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { fotoSkhppUrl } from '@/Utils/skhppFoto';
 import { ref, computed } from 'vue';
 import Swal from 'sweetalert2';
+import TinjauanPemohon from '@/Components/TinjauanPemohon.vue';
 import PermintaanFotoPanel from './Partials/PermintaanFotoPanel.vue';
 
 const props = defineProps({
@@ -428,6 +429,7 @@ const formatDate = (dateStr) => {
                                     <span v-else class="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-[9px] font-black uppercase tracking-wider"> PENDING TTD
                                     </span>
                                     
+                                    <TinjauanPemohon :skhpp="skhpp" class="mt-1" />
                                     <div v-if="skhpp.catatan_revisi" class="text-[9px] text-rose-600 font-semibold mt-1 italic max-w-xs truncate" :title="skhpp.catatan_revisi"> Revisi: "{{ skhpp.catatan_revisi }}"
                                     </div>
                                 </td>

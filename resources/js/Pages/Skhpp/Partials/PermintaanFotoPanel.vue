@@ -6,7 +6,9 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import QrcodeVue from 'qrcode.vue';
+import Swal from 'sweetalert2';
 import { ask, notify } from '@/Utils/dialog';
+import { JENIS_IDENTITAS } from '@/Utils/skhppIdentitas';
 
 const props = defineProps({
     items: { type: Array, default: () => [] },
@@ -24,12 +26,13 @@ const pesanGagal = (e, cadangan) => {
 const tanggalJam = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
 
 // ---------- Buat permintaan baru ----------
-const kosong = () => ({ nama: '', pengantar_dari: '', pengantar_nomor: '', pengantar_tanggal: '', kegiatan: '', is_pernikahan: false, format: 'dinas', letter_sub_category_id: '' });
+const kosong = () => ({ nama: '', jenis_identitas: 'NRP', nomor_identitas: '', tanggal_lahir: '', pengantar_dari: '', pengantar_nomor: '', pengantar_tanggal: '', kegiatan: '', is_pernikahan: false, format: 'dinas', letter_sub_category_id: '' });
 const formBaru = reactive(kosong());
 const agendaBaru = computed(() => props.agendaSurat[formBaru.format] || { kode: '', nama: '', jenis: [] });
 // Jenis surat milik format lain tidak berlaku lagi saat format diganti.
 const pilihFormatBaru = (nilai) => {
     if (formBaru.format !== nilai) formBaru.letter_sub_category_id = '';
+    if (!formBaru.nomor_identitas) formBaru.jenis_identitas = nilai === 'perusahaan' ? 'NIK' : 'NRP';
     formBaru.format = nilai;
 };
 const errorsBaru = ref({});
@@ -169,6 +172,24 @@ const batalkan = async (item) => {
     }
 };
 
+// Pemohon yang terlalu banyak salah mengisi nomor/tanggal lahir di ADMINTEL terkunci sementara.
+const bukaKunci = async () => {
+    const { value: nomor } = await Swal.fire({
+        title: 'Buka kunci pemohon',
+        text: 'Untuk pemohon yang terkunci karena terlalu banyak salah mengisi nomor atau tanggal lahir di ADMINTEL.',
+        input: 'text', inputPlaceholder: 'NIK / NRP / NIP / NIM', showCancelButton: true,
+        confirmButtonText: 'Buka kunci', cancelButtonText: 'Batal', confirmButtonColor: '#059669',
+        inputValidator: (v) => (v.trim() ? undefined : 'Isi nomor identitas pemohon.'),
+    });
+    if (!nomor) return;
+    try {
+        await axios.post(route('skhpp.pemohon.buka-kunci'), { nomor: nomor.trim() });
+        notify('Kunci dibuka. Pemohon bisa mencoba masuk lagi.', 'success');
+    } catch (e) {
+        notify(pesanGagal(e, 'Gagal membuka kunci.'), 'error');
+    }
+};
+
 const lanjutkan = (item) => router.visit(route('skhpp.create', { permintaan: item.id }));
 
 const labelStatus = (item) => item.status === 'foto_diterima' ? 'Foto diterima' : (item.link_kedaluwarsa ? 'Link kedaluwarsa' : 'Menunggu foto');
@@ -189,10 +210,13 @@ const adaItem = computed(() => props.items.length > 0);
                 <h2 class="text-sm font-black text-slate-900 uppercase tracking-tight">Foto dari Pemohon</h2>
                 <p class="text-xs text-slate-500">Isi data singkat, tunjukkan QR ke pemohon, lalu foto masuk ke sini tanpa perlu memuat ulang halaman.</p>
             </div>
+            <div class="flex flex-wrap gap-2">
+            <button type="button" @click="bukaKunci" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black uppercase tracking-wider rounded-2xl transition">Buka kunci pemohon</button>
             <button type="button" @click="mulaiBaru" class="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider rounded-2xl transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2m4 0v6m-4 0h4"></path></svg>
                 SKHPP Baru (foto dari pemohon)
             </button>
+            </div>
         </div>
 
         <div v-if="adaItem" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -246,6 +270,25 @@ const adaItem = computed(() => props.items.length > 0);
                     <label for="pf-nama" :class="labelKecil">Nama pemohon</label>
                     <input id="pf-nama" v-model="formBaru.nama" type="text" required :class="masukan" />
                     <p v-if="errorsBaru.nama" class="mt-1 text-xs text-rose-600">{{ errorsBaru.nama[0] }}</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label for="pf-jenis-id" :class="labelKecil">Jenis identitas</label>
+                        <select id="pf-jenis-id" v-model="formBaru.jenis_identitas" :class="masukan">
+                            <option v-for="j in JENIS_IDENTITAS" :key="j" :value="j">{{ j }}</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="pf-nomor-id" :class="labelKecil">Nomor {{ formBaru.jenis_identitas }}</label>
+                        <input id="pf-nomor-id" v-model="formBaru.nomor_identitas" type="text" required maxlength="50" autocomplete="off" :class="masukan" />
+                        <p v-if="errorsBaru.nomor_identitas" class="mt-1 text-xs text-rose-600">{{ errorsBaru.nomor_identitas[0] }}</p>
+                    </div>
+                </div>
+                <div>
+                    <label for="pf-lahir" :class="labelKecil">Tanggal lahir pemohon</label>
+                    <input id="pf-lahir" v-model="formBaru.tanggal_lahir" type="date" required :class="masukan" />
+                    <p v-if="errorsBaru.tanggal_lahir" class="mt-1 text-xs text-rose-600">{{ errorsBaru.tanggal_lahir[0] }}</p>
+                    <p class="mt-1 text-[11px] text-slate-500">Nomor identitas dan tanggal lahir dipakai pemohon untuk masuk ke ADMINTEL. Pastikan sesuai kartu identitas.</p>
                 </div>
                 <p class="text-[11px] text-slate-500">Data surat di bawah boleh dikosongkan dan diisi petugas nanti di form SKHPP.</p>
                 <div>

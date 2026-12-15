@@ -27,6 +27,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         (require database_path('migrations/2026_12_03_100000_create_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_04_100000_add_token_hash_lama_to_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_04_110000_make_letter_details_nullable_on_skhpp_photo_requests_table.php'))->up();
+        (require database_path('migrations/2026_12_15_100000_add_pemohon_identity_columns.php'))->up();
         \Illuminate\Support\Facades\Schema::create('categories', function (\Illuminate\Database\Schema\Blueprint $t) {
             $t->id(); $t->string('name'); $t->string('code'); $t->integer('start_number')->default(1); $t->boolean('is_telegram')->default(false); $t->timestamps();
         });
@@ -64,7 +65,7 @@ class SkhppPhotoRequestPetugasTest extends TestCase
     private function isian(array $over = []): array
     {
         return array_merge([
-            'nama' => 'Ketut Uji', 'pengantar_dari' => 'Dandenma', 'pengantar_nomor' => 'B/12/XI/2026',
+            'nama' => 'Ketut Uji', 'jenis_identitas' => 'NRP', 'nomor_identitas' => '22608/P', 'tanggal_lahir' => '1990-05-17', 'pengantar_dari' => 'Dandenma', 'pengantar_nomor' => 'B/12/XI/2026',
             'pengantar_tanggal' => '2026-11-30', 'kegiatan' => 'Seleksi Diktukpa', 'is_pernikahan' => false,
             'format' => 'dinas',
         ], $over);
@@ -91,18 +92,18 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->assertDatabaseHas('skhpp_photo_requests', ['nama' => 'Ketut Uji', 'created_by' => $user->id]);
     }
 
-    public function test_create_requires_only_name_format_and_wedding_flag(): void
+    public function test_create_requires_identity_name_format_and_wedding_flag(): void
     {
         $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', [])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['nama', 'is_pernikahan', 'format'])
+            ->assertJsonValidationErrors(['nama', 'is_pernikahan', 'format', 'jenis_identitas', 'nomor_identitas', 'tanggal_lahir'])
             ->assertJsonMissingValidationErrors(['pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan']);
     }
 
     public function test_letter_details_can_be_left_empty_for_staff_to_fill_later(): void
     {
         $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', [
-            'nama' => 'Regina Uji', 'is_pernikahan' => true, 'format' => 'dinas',
+            'nama' => 'Regina Uji', 'jenis_identitas' => 'NIK', 'nomor_identitas' => '3515081205640009', 'tanggal_lahir' => '1990-05-17', 'is_pernikahan' => true, 'format' => 'dinas',
             'pengantar_dari' => '', 'pengantar_nomor' => '', 'pengantar_tanggal' => '', 'kegiatan' => '',
         ])->assertOk()
             ->assertJsonPath('pengantar_dari', null)->assertJsonPath('pengantar_tanggal', null)->assertJsonPath('kegiatan', null);

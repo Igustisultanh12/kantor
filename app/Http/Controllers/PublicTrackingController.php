@@ -4,11 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\ScSubmission;
 use App\Services\PdfWatermarkService;
+use App\Support\ScBerkas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class PublicTrackingController extends Controller
@@ -121,7 +121,7 @@ class PublicTrackingController extends Controller
             return response()->json(['error' => 'Masa berlaku petinjau dokumen (2x24 jam) telah berakhir.'], 410);
         }
 
-        if (!$submission->file_sc_preview || !Storage::disk('public')->exists($submission->file_sc_preview)) {
+        if (!$submission->file_sc_preview || !ScBerkas::disk($submission->file_sc_preview)) {
             return response()->json(['error' => 'Softfile petinjau SC belum tersedia atau telah terhapus.'], 404);
         }
 
@@ -154,13 +154,13 @@ class PublicTrackingController extends Controller
             abort(410, 'Masa berlaku petinjau berkas Security Clearance (2x24 jam) telah berakhir.');
         }
 
-        if (!$submission->file_sc_preview || !Storage::disk('public')->exists($submission->file_sc_preview)) {
+        if (!$submission->file_sc_preview || !ScBerkas::disk($submission->file_sc_preview)) {
             abort(404, 'Berkas petinjau SC tidak ditemukan.');
         }
 
         // Pastikan watermark stempel PETINJAU telah menempel di dalam berkas PDF
         $watermarkedRelativePath = PdfWatermarkService::applyWatermark($submission->file_sc_preview) ?? $submission->file_sc_preview;
-        $path = Storage::disk('public')->path($watermarkedRelativePath);
+        $path = ScBerkas::lokasi($watermarkedRelativePath);
 
         // Sajikan berkas secara inline dengan proteksi header anti-unduh kedinasan
         return response()->file($path, [
@@ -191,13 +191,13 @@ class PublicTrackingController extends Controller
             abort(410, 'Masa berlaku petinjau berkas Security Clearance (2x24 jam) telah berakhir.');
         }
 
-        if (!Storage::disk('public')->exists($submission->file_sc_preview)) {
+        if (!ScBerkas::disk($submission->file_sc_preview)) {
             abort(404, 'Berkas petinjau SC tidak ditemukan.');
         }
 
         // Terapkan watermark stempel PETINJAU fisik ke PDF
         $watermarkedRelativePath = PdfWatermarkService::applyWatermark($submission->file_sc_preview) ?? $submission->file_sc_preview;
-        $path = Storage::disk('public')->path($watermarkedRelativePath);
+        $path = ScBerkas::lokasi($watermarkedRelativePath);
 
         return response()->file($path, [
             'Content-Type' => 'application/pdf',
