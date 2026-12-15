@@ -16,13 +16,13 @@ class SkhppPhotoRequest extends Model
     public const STATUS_TERBUKA = ['menunggu_foto', 'foto_diterima'];
 
     protected $fillable = [
-        'nama', 'jenis_identitas', 'nomor_identitas', 'tanggal_lahir', 'pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan', 'is_pernikahan',
+        'nama', 'jenis_identitas', 'nomor_identitas', 'tanggal_lahir', 'no_wa', 'wa_status', 'wa_at', 'pengantar_dari', 'pengantar_nomor', 'pengantar_tanggal', 'kegiatan', 'is_pernikahan',
         'format', 'letter_sub_category_id',
         'token_hash', 'token_hash_lama', 'token', 'expires_at', 'foto_1', 'foto_2', 'uploaded_at', 'uploaded_via',
         'status', 'skhpp_id', 'created_by',
     ];
 
-    protected $hidden = ['token', 'token_hash', 'token_hash_lama', 'nomor_identitas', 'tanggal_lahir', 'identitas_hash'];
+    protected $hidden = ['token', 'token_hash', 'token_hash_lama', 'nomor_identitas', 'tanggal_lahir', 'identitas_hash', 'no_wa'];
 
     protected $casts = [
         'is_pernikahan' => 'boolean',
@@ -31,6 +31,8 @@ class SkhppPhotoRequest extends Model
         'uploaded_at' => 'datetime',
         'token' => 'encrypted',
         'nomor_identitas' => 'encrypted',
+        'no_wa' => 'encrypted',
+        'wa_at' => 'datetime',
         'tanggal_lahir' => 'encrypted', // teks Y-m-d
     ];
 
@@ -112,6 +114,9 @@ class SkhppPhotoRequest extends Model
             'jenis_identitas' => $this->jenis_identitas,
             'nomor_identitas' => $this->nomor_identitas,
             'tanggal_lahir' => $this->tanggal_lahir,
+            'no_wa' => $this->no_wa,
+            'wa_status' => $this->wa_status,
+            'wa_at' => $this->wa_at?->toIso8601String(),
             'pengantar_dari' => $this->pengantar_dari,
             'pengantar_nomor' => $this->pengantar_nomor,
             'pengantar_tanggal' => $this->pengantar_tanggal?->format('Y-m-d'),

@@ -26,7 +26,7 @@ const pesanGagal = (e, cadangan) => {
 const tanggalJam = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
 
 // ---------- Buat permintaan baru ----------
-const kosong = () => ({ nama: '', jenis_identitas: 'NRP', nomor_identitas: '', tanggal_lahir: '', pengantar_dari: '', pengantar_nomor: '', pengantar_tanggal: '', kegiatan: '', is_pernikahan: false, format: 'dinas', letter_sub_category_id: '' });
+const kosong = () => ({ nama: '', jenis_identitas: 'NRP', nomor_identitas: '', tanggal_lahir: '', no_wa: '', pengantar_dari: '', pengantar_nomor: '', pengantar_tanggal: '', kegiatan: '', is_pernikahan: false, format: 'dinas', letter_sub_category_id: '' });
 const formBaru = reactive(kosong());
 const agendaBaru = computed(() => props.agendaSurat[formBaru.format] || { kode: '', nama: '', jenis: [] });
 // Jenis surat milik format lain tidak berlaku lagi saat format diganti.
@@ -172,6 +172,33 @@ const batalkan = async (item) => {
     }
 };
 
+// ---------- WhatsApp petunjuk ke pemohon ----------
+const STATUS_WA = {
+    mengirim: ['WhatsApp sedang dikirim…', 'text-slate-500'],
+    terkirim: ['Petunjuk terkirim ke WhatsApp pemohon', 'text-emerald-700'],
+    tidak_pasti: ['WhatsApp mungkin terkirim. Tanyakan ke pemohon', 'text-amber-700'],
+    gagal: ['WhatsApp gagal terkirim', 'text-rose-700'],
+};
+const statusWa = (item) => STATUS_WA[item.wa_status] || ['WhatsApp belum dikirim', 'text-slate-500'];
+const kirimWa = async (item) => {
+    const { value } = await Swal.fire({
+        title: 'Kirim petunjuk lewat WhatsApp', text: `Petunjuk mengunggah foto dikirim ke ${item.nama}.`,
+        input: 'tel', inputLabel: 'Nomor WhatsApp pemohon', inputValue: item.no_wa || '', inputPlaceholder: '081234567890', showCancelButton: true,
+        confirmButtonText: 'Kirim', cancelButtonText: 'Batal', confirmButtonColor: '#059669', showLoaderOnConfirm: true,
+        preConfirm: async (no) => {
+            try {
+                return (await axios.post(route('skhpp.photo-requests.wa', item.id), { no_wa: no })).data;
+            } catch (e) {
+                return Swal.showValidationMessage(pesanGagal(e, 'Gagal mengirim WhatsApp.'));
+            }
+        },
+    });
+    if (!value) return;
+    if (qr.value?.id === value.id) qr.value = value;
+    notify('Petunjuk sedang dikirim ke WhatsApp pemohon.', 'success');
+    muatUlangDaftar();
+};
+
 // Pemohon yang terlalu banyak salah mengisi nomor/tanggal lahir di ADMINTEL terkunci sementara.
 const bukaKunci = async () => {
     const { value: nomor } = await Swal.fire({
@@ -228,6 +255,7 @@ const adaItem = computed(() => props.items.length > 0);
                     </div>
                     <span class="shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-black uppercase" :class="warnaStatus(item)">{{ labelStatus(item) }}</span>
                 </div>
+                <p v-if="item.status === 'menunggu_foto'" class="text-[11px] font-semibold" :class="statusWa(item)[1]">{{ statusWa(item)[0] }}</p>
                 <div v-if="item.foto_1_url" class="flex gap-2">
                     <img :src="item.foto_1_url" :alt="`${item.label_foto.foto_1} ${item.nama}`" class="w-16 h-20 object-cover rounded-lg border border-slate-200" />
                     <img v-if="item.foto_2_url" :src="item.foto_2_url" :alt="`${item.label_foto.foto_2} ${item.nama}`" class="w-16 h-20 object-cover rounded-lg border border-slate-200" />
@@ -236,6 +264,7 @@ const adaItem = computed(() => props.items.length > 0);
                     <button v-if="item.link" type="button" @click="tampilkanQr(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">Tampilkan QR</button>
                     <button v-if="item.status === 'foto_diterima'" type="button" @click="fotoUlang(item)" :class="tombolKecil" class="bg-amber-50 hover:bg-amber-100 text-amber-700">Minta foto ulang</button>
                     <button v-else type="button" @click="linkBaru(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">Buat link baru</button>
+                    <button v-if="item.status === 'menunggu_foto'" type="button" @click="kirimWa(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">Kirim WA</button>
                     <button type="button" @click="mulaiUnggah(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">{{ item.status === 'foto_diterima' ? 'Unggah ulang (petugas)' : 'Unggah foto sendiri' }}</button>
                     <button type="button" @click="lanjutkan(item)" :class="tombolKecil" class="bg-emerald-600 hover:bg-emerald-700 text-white">Lanjutkan ke SKHPP</button>
                     <button type="button" @click="batalkan(item)" :class="tombolKecil" class="text-rose-600 hover:bg-rose-50">Batalkan</button>
@@ -289,6 +318,12 @@ const adaItem = computed(() => props.items.length > 0);
                     <input id="pf-lahir" v-model="formBaru.tanggal_lahir" type="date" required :class="masukan" />
                     <p v-if="errorsBaru.tanggal_lahir" class="mt-1 text-xs text-rose-600">{{ errorsBaru.tanggal_lahir[0] }}</p>
                     <p class="mt-1 text-[11px] text-slate-500">Nomor identitas dan tanggal lahir dipakai pemohon untuk masuk ke ADMINTEL. Pastikan sesuai kartu identitas.</p>
+                </div>
+                <div>
+                    <label for="pf-wa" :class="labelKecil">WhatsApp pemohon</label>
+                    <input id="pf-wa" v-model="formBaru.no_wa" type="tel" inputmode="tel" maxlength="25" placeholder="081234567890" autocomplete="off" :class="masukan" />
+                    <p v-if="errorsBaru.no_wa" class="mt-1 text-xs text-rose-600">{{ errorsBaru.no_wa[0] }}</p>
+                    <p class="mt-1 text-[11px] text-slate-500">Petunjuk mengunggah foto langsung dikirim ke nomor ini. Bila kosong, tunjukkan QR atau kirim link sendiri.</p>
                 </div>
                 <p class="text-[11px] text-slate-500">Data surat di bawah boleh dikosongkan dan diisi petugas nanti di form SKHPP.</p>
                 <div>
@@ -348,6 +383,7 @@ const adaItem = computed(() => props.items.length > 0);
                         <qrcode-vue :value="qr.link" :size="220" level="M" />
                     </div>
                     <p class="text-[11px] text-slate-500 break-all">{{ qr.link }}</p>
+                    <p class="text-xs font-semibold" :class="statusWa(qr)[1]" role="status">{{ statusWa(qr)[0] }} <button type="button" class="underline" @click="kirimWa(qr)">{{ qr.wa_status ? 'Kirim ulang' : 'Kirim sekarang' }}</button></p>
                     <p class="text-[11px] text-slate-400">Berlaku sampai {{ tanggalJam(qr.expires_at) }} · Menunggu foto…</p>
                     <div class="flex justify-center gap-2">
                         <button type="button" @click="salinLink" class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase rounded-2xl">{{ tersalin ? 'Tersalin' : 'Salin link' }}</button>

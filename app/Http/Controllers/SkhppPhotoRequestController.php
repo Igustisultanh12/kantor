@@ -6,6 +6,7 @@ use App\Models\SkhppPhotoRequest;
 use App\Support\AksesPemohon;
 use App\Support\IdentitasPemohon;
 use App\Support\SkhppFoto;
+use App\Support\UndanganFotoWa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,10 @@ use Illuminate\Support\Facades\DB;
 class SkhppPhotoRequestController extends Controller
 {
     public const ATURAN_FOTO = 'image|mimes:jpeg,jpg,png|max:10240';
+
+    /** 08..., 62..., atau +62...; spasi dan strip boleh. */
+    private const ATURAN_WA = ['nullable', 'string', 'max:25', 'regex:/^\s*(\+?62|0)[\s-]?8(?:[\s-]?\d){7,12}\s*$/'];
+    private const PESAN_WA = ['no_wa.regex' => 'Nomor WhatsApp tidak benar. Contoh: 081234567890.'];
 
     public function store(Request $request): JsonResponse
     {
@@ -27,6 +32,7 @@ class SkhppPhotoRequestController extends Controller
                 }
             }],
             'tanggal_lahir' => 'required|date_format:Y-m-d|before:today',
+            'no_wa' => self::ATURAN_WA,
             // Data surat boleh kosong: diisi petugas nanti di form SKHPP.
             'pengantar_dari' => 'nullable|string|max:255',
             'pengantar_nomor' => 'nullable|string|max:255',
@@ -43,10 +49,11 @@ class SkhppPhotoRequestController extends Controller
                     $fail('Jenis surat tidak sesuai dengan format SKHPP yang dipilih.');
                 }
             }],
-        ]);
+        ], self::PESAN_WA);
 
         $r = SkhppPhotoRequest::create([...$data, 'status' => 'menunggu_foto', 'created_by' => $request->user()->id]);
         $r->issueLink();
+        UndanganFotoWa::kirim($r);
 
         return response()->json($r->fresh()->toPetugasArray());
     }
@@ -73,6 +80,7 @@ class SkhppPhotoRequestController extends Controller
     public function relink(SkhppPhotoRequest $photoRequest): JsonResponse
     {
         $this->terkunci($photoRequest, fn (SkhppPhotoRequest $r) => $r->issueLink());
+        UndanganFotoWa::kirim($photoRequest->fresh());
 
         return response()->json($photoRequest->fresh()->toPetugasArray());
     }
@@ -87,6 +95,20 @@ class SkhppPhotoRequestController extends Controller
             ])->save();
             $r->issueLink();
         });
+        UndanganFotoWa::kirim($photoRequest->fresh(), ulang: true);
+
+        return response()->json($photoRequest->fresh()->toPetugasArray());
+    }
+
+    /** Kirim (ulang) petunjuk WhatsApp; nomornya bisa diisi atau diperbaiki di sini. */
+    public function kirimWa(Request $request, SkhppPhotoRequest $photoRequest): JsonResponse
+    {
+        $no = $request->validate(['no_wa' => ['required', ...self::ATURAN_WA]], self::PESAN_WA + ['no_wa.required' => 'Isi nomor WhatsApp pemohon.'])['no_wa'];
+        $this->terkunci($photoRequest, function (SkhppPhotoRequest $r) use ($no) {
+            abort_if($r->status !== 'menunggu_foto', 422, 'Foto pemohon sudah diterima.');
+            $r->forceFill(['no_wa' => trim($no)])->save();
+        });
+        UndanganFotoWa::kirim($photoRequest->fresh());
 
         return response()->json($photoRequest->fresh()->toPetugasArray());
     }

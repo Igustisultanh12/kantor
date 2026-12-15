@@ -610,6 +610,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/skhpp/permintaan-foto', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'store'])->name('skhpp.photo-requests.store');
     Route::get('/skhpp/permintaan-foto/{photoRequest}', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'show'])->name('skhpp.photo-requests.show');
     Route::post('/skhpp/permintaan-foto/{photoRequest}/link-baru', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'relink'])->name('skhpp.photo-requests.relink');
+    Route::post('/skhpp/permintaan-foto/{photoRequest}/kirim-wa', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'kirimWa'])->middleware('throttle:10,1')->name('skhpp.photo-requests.wa');
     Route::post('/skhpp/permintaan-foto/{photoRequest}/foto-ulang', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'requestAgain'])->name('skhpp.photo-requests.again');
     Route::post('/skhpp/permintaan-foto/{photoRequest}/foto',[\App\Http\Controllers\SkhppPhotoRequestController::class, 'upload'])->name('skhpp.photo-requests.upload');
     Route::get('/skhpp/permintaan-foto/{photoRequest}/foto/{nomor}', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'foto'])->where('nomor', '[12]')->name('skhpp.photo-requests.foto');

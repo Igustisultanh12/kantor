@@ -17,6 +17,9 @@ return new class extends Migration
             'nomor_identitas' => fn (Blueprint $t) => $t->text('nomor_identitas')->nullable(), // terenkripsi
             'tanggal_lahir' => fn (Blueprint $t) => $t->text('tanggal_lahir')->nullable(), // terenkripsi
             'identitas_hash' => fn (Blueprint $t) => $t->string('identitas_hash', 64)->nullable()->index(),
+            'no_wa' => fn (Blueprint $t) => $t->text('no_wa')->nullable(), // terenkripsi
+            'wa_status' => fn (Blueprint $t) => $t->string('wa_status', 15)->nullable(), // mengirim | terkirim | tidak_pasti | gagal
+            'wa_at' => fn (Blueprint $t) => $t->timestamp('wa_at')->nullable(),
         ]);
         $this->tambah('skhpps', [
             'identitas_hash' => fn (Blueprint $t) => $t->string('identitas_hash', 64)->nullable()->index(),
@@ -33,7 +36,7 @@ return new class extends Migration
     public function down(): void
     {
         foreach ([
-            'skhpp_photo_requests' => ['jenis_identitas', 'nomor_identitas', 'tanggal_lahir', 'identitas_hash'],
+            'skhpp_photo_requests' => ['jenis_identitas', 'nomor_identitas', 'tanggal_lahir', 'identitas_hash', 'no_wa', 'wa_status', 'wa_at'],
             'skhpps' => ['identitas_hash', 'tinjauan_status', 'tinjauan_catatan', 'tinjauan_at'],
             'sc_submissions' => ['tanggal_lahir', 'identitas_hash'],
         ] as $tabel => $kolom) {

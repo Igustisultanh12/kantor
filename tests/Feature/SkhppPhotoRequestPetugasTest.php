@@ -92,6 +92,57 @@ class SkhppPhotoRequestPetugasTest extends TestCase
         $this->assertDatabaseHas('skhpp_photo_requests', ['nama' => 'Ketut Uji', 'created_by' => $user->id]);
     }
 
+    private function waTerkirim(): array
+    {
+        return collect(\Illuminate\Support\Facades\Http::recorded())->map(fn ($p) => $p[0])->filter(fn ($r) => str_contains($r->url(), ':3000/send'))->values()->all();
+    }
+
+    public function test_applicant_gets_whatsapp_instructions_when_link_is_made(): void
+    {
+        config(['services.admintel.url' => 'https://admintelv.my.id']);
+        $r = $this->buat(['no_wa' => '0812-3456-7890']);
+        [$wa] = $this->waTerkirim();
+        $this->assertSame('6281234567890', $wa['number']);
+        foreach (['https://admintelv.my.id', 'Ketut Uji', 'Isi NRP dan tanggal lahir', 'Upload foto SKHPP'] as $x) {
+            $this->assertStringContainsString($x, $wa['msg']);
+        }
+        // Pesan bisa diteruskan orang: tidak boleh memuat data untuk masuk maupun token.
+        foreach (['22608', '1990', $r->token] as $x) {
+            $this->assertStringNotContainsString($x, $wa['msg']);
+        }
+        $this->assertSame('terkirim', $r->fresh()->wa_status);
+        $mentah = (array) \Illuminate\Support\Facades\DB::table('skhpp_photo_requests')->find($r->id);
+        $this->assertStringNotContainsString('3456', $mentah['no_wa']);
+
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/foto-ulang")->assertOk();
+        // Di tes satu proses melayani semua permintaan, jadi antrean afterResponse lama ikut terulang: lihat pesan terakhir.
+        $akhir = $this->waTerkirim();
+        $this->assertStringContainsString('perlu diganti', end($akhir)['msg']);
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/link-baru")->assertOk();
+        $akhir = $this->waTerkirim();
+        $this->assertStringNotContainsString('perlu diganti', end($akhir)['msg']);
+    }
+
+    public function test_whatsapp_is_optional_and_can_be_sent_later(): void
+    {
+        $r = $this->buat();
+        $this->assertCount(0, $this->waTerkirim());
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/kirim-wa", ['no_wa' => '12345'])->assertStatus(422)->assertJsonValidationErrors('no_wa');
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/kirim-wa", ['no_wa' => '+62 812 3456 7890'])->assertOk();
+        [$wa] = $this->waTerkirim();
+        $this->assertSame('6281234567890', $wa['number']);
+        $this->assertStringContainsString($r->token, $wa['msg']); // ADMINTEL belum aktif: memakai link SINDEN
+    }
+
+    public function test_link_is_still_made_when_whatsapp_gateway_is_down(): void
+    {
+        \Illuminate\Support\Facades\Http::swap(new \Illuminate\Http\Client\Factory());
+        \Illuminate\Support\Facades\Http::fake(fn () => \Illuminate\Support\Facades\Http::response(['message' => 'tidak ada sesi'], 503));
+        $r = $this->buat(['no_wa' => '081234567890']);
+        $this->assertNotNull($r->link());
+        $this->assertSame('gagal', $r->fresh()->wa_status);
+    }
+
     public function test_create_requires_identity_name_format_and_wedding_flag(): void
     {
         $this->actingAs($this->makeUser())->postJson('/skhpp/permintaan-foto', [])
