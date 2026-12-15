@@ -49,26 +49,13 @@ class PersonnelController extends Controller
         // LOG: Upaya pengiriman radiogram tes
         Log::info(" Memulai Tes Ucapan ke: $identitas ($request->phone)");
 
-        try {
-            // Memancarkan pesan ke WA Gateway Port 3000
-            // Pastikan menggunakan $request->phone untuk nomor target
-            $response = Http::timeout(10)->get("http://localhost:3000/send", [
-                'number' => $request->phone, 
-                'msg' => $finalMessage
-            ]);
+        // Lewat WhatsappService agar tercatat di Log WhatsApp (alasan gagal ada di sana).
+        $hasil = \App\Services\WhatsappService::kirim($request->phone, $finalMessage, null, true);
 
-            if ($response->successful()) {
-                Log::info("Berhasil Terkirim ke $identitas. Respon: " . $response->body());
-                return back()->with('success', 'Radiogram tes berhasil dipancarkan ke ' . $identitas);
-            }
-            
-            Log::warning(" Gateway merespons Gagal untuk $identitas. Respon: " . $response->body());
-            return back()->with('error', 'Gateway merespons dengan kegagalan.');
-
-        } catch (\Exception $e) {
-            Log::error(" Gagal menghubungi WA Gateway. Pesan: " . $e->getMessage());
-            return back()->with('error', 'Radar gagal menghubungi WA Gateway. Pastikan PM2 Aktif!');
+        if ($hasil === \App\Services\WhatsappService::GAGAL) {
+            return back()->with('error', 'Gagal mengirim ke WA Gateway. Lihat alasannya di menu Log WhatsApp.');
         }
+        return back()->with('success', 'Radiogram tes berhasil dipancarkan ke ' . $identitas);
     }
 
     // Simpan Personel Non-Akun

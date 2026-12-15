@@ -122,12 +122,13 @@ class BackupController extends Controller
             'expires_at' => now()->addMinutes(30)
         ]);
 
-        try {
-            Http::timeout(5)->post('http://localhost:3000/send-message', [
-                'number' => $access->user->whatsapp_number ?? $access->user->phone ?? $access->user->identity_number,
-                'message' => "SINDEN RADAR:\nPengajuan akses disetujui.\n\nKODE AKSES: *{$code}*\nBerlaku: 30 Menit.\n\nSegera masukkan kode di Dashboard."
-            ]);
-        } catch (\Exception $e) { }
+        // Dulu dikirim ke /send-message yang tidak ada di gateway, jadi kode tidak pernah sampai.
+        \App\Services\WhatsappService::kirim(
+            $access->user->whatsapp_number ?? $access->user->phone ?? $access->user->identity_number,
+            "SINDEN RADAR:\nPengajuan akses disetujui.\n\nKODE AKSES: *{$code}*\nBerlaku: 30 Menit.\n\nSegera masukkan kode di Dashboard.",
+            null,
+            true
+        );
 
         return back()->with([
             'success' => 'Otoritas diberikan! Kode dikirim via WhatsApp.',

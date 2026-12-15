@@ -79,23 +79,15 @@ class BirthdayGreeting extends Command
         // Injeksi: Ganti variabel {name} menjadi (Pangkat) (Nama) secara dinamis
         $message = str_replace('{name}', $identitasLengkap, $template);
 
-        try {
-            // Memancarkan sinyal ke WA Gateway Baileys Port 3000
-            $response = Http::timeout(20)->get("http://localhost:3000/send", [
-                'number' => $phone,
-                'msg' => $message
-            ]);
+        // Lewat WhatsappService agar tercatat di Log WhatsApp. essential: tetap dikirim walau notifikasi
+        // WA dimatikan, sama seperti sebelumnya (dulu memanggil gateway langsung).
+        $hasil = \App\Services\WhatsappService::kirim($phone, $message, null, true);
 
-            if ($response->successful()) {
-                $this->info(" Berhasil mengirim ke: $identitasLengkap [$type]");
-            } else {
-                Log::error("Gagal mengirim WA ke $identitasLengkap: " . $response->body());
-                $this->error(" Respon Gateway Gagal untuk: $identitasLengkap");
-            }
-        } catch (\Exception $e) {
-            // Log jika terjadi gangguan koneksi ke port 3000
-            Log::error("Gangguan Radar WA Gateway: " . $e->getMessage());
-            $this->error(" Gagal menghubungi WA Gateway. Pastikan PM2 wa-gateway sedang aktif!");
+        if ($hasil === \App\Services\WhatsappService::GAGAL) {
+            Log::error("Gagal mengirim WA ucapan ke $identitasLengkap");
+            $this->error(" Gagal mengirim ke: $identitasLengkap [$type]. Pastikan PM2 wa-gateway sedang aktif!");
+        } else {
+            $this->info(" Berhasil mengirim ke: $identitasLengkap [$type]");
         }
     }
 }

@@ -75,6 +75,37 @@ class WhatsappLogTest extends TestCase
         $this->assertSame('AKTIVASI AKSES SI SINDEN', WhatsappLog::ringkas("*AKTIVASI AKSES SI SINDEN*\n\nMohon izin"));
     }
 
+    public function test_impor_dari_laravel_log_aman_diulang(): void
+    {
+        $dir = storage_path('framework/testing/wa-log-' . uniqid());
+        @mkdir($dir, 0777, true);
+        $this->app->useStoragePath($dir);
+        @mkdir($dir . '/logs', 0777, true);
+        $kemarin = now()->subDay()->format('Y-m-d H:i:s');
+        $lama = now()->subDays(200)->format('Y-m-d H:i:s');
+        file_put_contents($dir . '/logs/laravel.log', implode("\n", [
+            "[{$kemarin}] production.INFO: WA Terkirim ke: 6281234567890",
+            "[{$kemarin}] production.ERROR: Koneksi ke Server WA Gagal: cURL error 7: Failed to connect",
+            "[{$kemarin}] production.ERROR: Koneksi ke Server WA Gagal: cURL error 28: Operation timed out",
+            "[{$kemarin}] production.ERROR: Server WA Port 3000 merespon gagal: {\"error\":\"no session\"}",
+            "[{$kemarin}] production.INFO: Pesan lain yang tidak terkait",
+            "[{$lama}] production.INFO: WA Terkirim ke: 6280000000000",
+        ]));
+
+        $this->artisan('wa-log:impor')->assertSuccessful();
+        $this->assertSame(0, WhatsappLog::count()); // tanpa --simpan hanya pratinjau
+
+        $this->artisan('wa-log:impor --simpan')->assertSuccessful();
+        $this->artisan('wa-log:impor --simpan')->assertSuccessful();
+
+        $this->assertSame(['terkirim', 'gagal', 'tidak_pasti', 'gagal'], WhatsappLog::orderBy('id')->pluck('status')->all());
+        $this->assertSame('6281234567890', WhatsappLog::orderBy('id')->first()->phone);
+
+        array_map('unlink', glob($dir . '/logs/*'));
+        @rmdir($dir . '/logs');
+        @rmdir($dir);
+    }
+
     public function test_halaman_log_khusus_admin(): void
     {
         WhatsappService::kirim('081200000001', 'Pesan uji');
