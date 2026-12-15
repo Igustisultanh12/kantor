@@ -43,5 +43,10 @@ Schedule::call(fn () => \Illuminate\Support\Facades\Schema::hasTable('whatsapp_l
     && \App\Models\WhatsappLog::where('created_at', '<', now()->subDays(90))->delete())
     ->dailyAt('02:40')->name('prune-whatsapp-logs');
 
+// Chat pemohon yang sudah lama tidak aktif dihapus beserta pesannya.
+Schedule::call(fn () => \Illuminate\Support\Facades\Schema::hasTable('chat_pemohon')
+    && \App\Models\ChatPemohon::where('updated_at', '<', now()->subDays(\App\Models\ChatPemohon::SIMPAN_HARI))->delete())
+    ->dailyAt('02:45')->name('prune-chat-pemohon');
+
 // Potongan unggahan (web & API) yang tertinggal lebih dari 24 jam.
 Schedule::call(fn () => \App\Services\BackupStorageService::cleanupAllStaleChunks())->hourly()->name('cleanup-stale-chunks');

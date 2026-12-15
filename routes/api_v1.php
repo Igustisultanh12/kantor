@@ -11,6 +11,7 @@
 |
 */
 
+use App\Http\Controllers\API\V1\ChatPemohonController;
 use App\Http\Controllers\API\V1\DataController;
 use App\Http\Controllers\API\V1\PemohonController;
 use App\Http\Controllers\API\V1\StorageController;
@@ -61,6 +62,8 @@ Route::prefix('api/v1')->name('api.v1.')->group(function () {
         Route::post('/foto/{id}', [PemohonController::class, 'unggahFoto'])->whereNumber('id')->name('foto.unggah');
         Route::get('/skhpp', [PemohonController::class, 'skhpp'])->name('skhpp');
         Route::post('/skhpp/{id}/tinjauan', [PemohonController::class, 'tinjauan'])->whereNumber('id')->name('skhpp.tinjauan');
+        Route::get('/chat', [ChatPemohonController::class, 'tampil'])->name('chat');
+        Route::post('/chat', [ChatPemohonController::class, 'kirim'])->name('chat.kirim');
     });
 
     // Penyimpanan (PC Backup)

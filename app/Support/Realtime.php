@@ -27,6 +27,7 @@ class Realtime
         'Attendance' => 'attendance',
         'SpJaga' => 'duty', 'SpJagaAnggota' => 'duty', 'SpJagaPerwira' => 'duty',
         'LiveChatThread' => 'chat', 'LiveChatMessage' => 'chat', 'Message' => 'chat',
+        'ChatPemohon' => 'chatpemohon', 'ChatPemohonPesan' => 'chatpemohon',
         'AppNotification' => 'notifications',
         'Backup' => 'backup', 'Pc' => 'backup', 'PcAccessRequest' => 'backup', 'BackupShare' => 'backup', 'BackupShareGuest' => 'backup',
         'Cash' => 'finance', 'TechnicalUnitCash' => 'finance', 'CommanderAccount' => 'finance', 'IbuBetiAccount' => 'finance',

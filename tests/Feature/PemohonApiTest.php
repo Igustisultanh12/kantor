@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\ApiClient;
+use App\Models\ChatPemohon;
 use App\Models\ScSubmission;
 use App\Models\Skhpp;
 use App\Models\SkhppPhotoRequest;
@@ -33,6 +34,7 @@ class PemohonApiTest extends TestCase
             '2026_12_04_100000_add_token_hash_lama_to_skhpp_photo_requests_table', '2026_12_04_110000_make_letter_details_nullable_on_skhpp_photo_requests_table',
             '2026_08_07_120000_create_app_notifications_table', '2026_12_10_100000_create_api_integration_tables',
             '2026_12_14_100000_add_is_reclassified_to_api_tombstones_table', '2026_12_15_100000_add_pemohon_identity_columns',
+            '2026_12_15_140000_create_chat_pemohon_tables',
         ] as $m) {
             (require database_path("migrations/{$m}.php"))->up();
         }
@@ -430,6 +432,71 @@ class PemohonApiTest extends TestCase
         $this->artisan('sc:pindah-berkas --simpan')->assertSuccessful();
         Storage::disk('public')->assertMissing('sc_documents/a.pdf');
         $this->actingAs($this->makeUser())->get("/sc-submissions/{$sc->id}/berkas/skhpp")->assertOk();
+    }
+
+    // ---------------------------------------------------------------- live chat
+
+    public function test_guest_chat_needs_its_token_and_officer_can_reply(): void
+    {
+        $url = '/api/v1/pemohon/chat';
+        $this->api()->getJson($url)->assertOk()->assertJsonPath('data.chat', null);
+        $this->api()->postJson($url, ['isi' => 'Halo'])->assertStatus(410)->assertJsonPath('code', 'chat_berakhir');
+        $token = $this->api()->postJson($url, ['isi' => 'Data saya belum ada', 'nama' => 'Tamu Uji', 'no_wa' => '0812999'])->assertOk()->json('data.token');
+        $this->api(null, ['X-Pemohon-Chat' => $token])->postJson($url, ['isi' => 'Mohon dibantu'])->assertOk()->assertJsonPath('data.token', null)->assertJsonCount(2, 'data.chat.pesan');
+        $this->api(null, ['X-Pemohon-Chat' => 'cht_salah'])->getJson($url)->assertOk()->assertJsonPath('data.chat', null);
+
+        // Isi, nomor WA, dan token tidak tersimpan polos; satu notifikasi untuk beberapa pesan beruntun.
+        $mentah = json_encode([DB::table('chat_pemohon')->get(), DB::table('chat_pemohon_pesan')->get()]);
+        foreach (['Mohon dibantu', '0812999', $token] as $x) {
+            $this->assertStringNotContainsString($x, $mentah);
+        }
+        $this->assertSame(1, DB::table('app_notifications')->where('title', 'Chat pemohon')->count());
+
+        $c = ChatPemohon::firstOrFail();
+        $this->flushHeaders();
+        $petugas = $this->makeUser(['role' => 'staf', 'name' => 'Nama Petugas']);
+        $this->actingAs($petugas)->getJson('/chat-pemohon/data?id=' . $c->id)->assertOk()->assertJsonPath('chat.terverifikasi', false)->assertJsonPath('chat.no_wa', '0812999')->assertJsonCount(2, 'chat.pesan');
+        $this->assertSame(0, $c->fresh()->belum_dibaca);
+        $this->actingAs($petugas)->postJson("/chat-pemohon/{$c->id}/balas", ['isi' => 'Sedang kami input'])->assertOk();
+        $this->actingAs($petugas)->postJson("/chat-pemohon/{$c->id}/status", ['status' => 'selesai'])->assertOk();
+
+        $r = $this->api(null, ['X-Pemohon-Chat' => $token])->getJson($url)->assertOk()->assertJsonPath('data.chat.pesan.2.dari', 'petugas')->assertJsonPath('data.chat.pesan.2.isi', 'Sedang kami input');
+        $this->assertStringNotContainsString('Nama Petugas', $r->getContent());
+        // Menulis lagi membuka percakapan, dan yang dikabari petugas yang terakhir membalas.
+        $this->api(null, ['X-Pemohon-Chat' => $token])->postJson($url, ['isi' => 'Terima kasih'])->assertOk()->assertJsonPath('data.chat.status', 'terbuka');
+        $this->assertDatabaseHas('app_notifications', ['title' => 'Chat pemohon', 'user_id' => $petugas->id]);
+    }
+
+    public function test_verified_chat_belongs_to_one_identity(): void
+    {
+        $url = '/api/v1/pemohon/chat';
+        $s = $this->skhpp();
+        $this->skhpp(['nama' => 'Orang Lain', 'pangkat_korps_nrp' => 'Serda NRP 33333', 'tanggal_lahir' => '1995-01-01']);
+        $this->api($this->token('22608/P'))->postJson($url, ['isi' => 'Nama saya salah', 'nama' => 'Nama Palsu'])->assertOk()->assertJsonPath('data.chat.nama', 'Budi Uji')->assertJsonPath('data.token', null);
+        $this->assertSame($s->id, ChatPemohon::firstOrFail()->skhpp_id);
+        // Masuk lagi dengan penulisan nomor berbeda: percakapan yang sama. Orang lain: kosong.
+        $this->api($this->token('22608'))->getJson($url)->assertJsonCount(1, 'data.chat.pesan');
+        $this->api($this->token('33333', '1995-01-01'))->getJson($url)->assertJsonPath('data.chat', null);
+        $this->api('pmh_salah')->getJson($url)->assertStatus(401)->assertJsonPath('code', 'akses_berakhir');
+        $this->api($this->api()->postJson('/api/v1/pemohon/qr', ['token' => $this->foto()->token])->json('data.token'))->getJson($url)->assertStatus(403);
+    }
+
+    public function test_chat_officer_page_is_closed_to_others_and_polling_is_not_logged(): void
+    {
+        $this->getJson('/chat-pemohon/data')->assertUnauthorized();
+        foreach ([['role' => 'anggotasintel'], ['role' => 'staf', 'jabatan' => 'Anggota Sintel']] as $x) {
+            $u = $this->makeUser();
+            $u->forceFill(['role' => $x['role']])->setAttribute('jabatan', $x['jabatan'] ?? null);
+            $this->actingAs($u)->getJson('/chat-pemohon/data')->assertForbidden();
+            $this->actingAs($u)->get('/chat-pemohon')->assertForbidden();
+        }
+        $this->actingAs($this->makeUser(['role' => 'staf']))->get('/chat-pemohon')->assertOk();
+
+        DB::table('api_request_logs')->delete();
+        $this->api()->getJson('/api/v1/pemohon/chat')->assertOk();
+        $this->assertDatabaseCount('api_request_logs', 0);
+        $this->api()->postJson('/api/v1/pemohon/chat', ['isi' => 'a', 'nama' => 'b'])->assertOk();
+        $this->assertDatabaseCount('api_request_logs', 1);
     }
 
     public function test_old_public_pages_work_until_admintel_is_enabled(): void

@@ -263,6 +263,7 @@ identitas dan tanggal lahir yang cocok. Berikan **hanya** hak ini kepada ADMINTE
 | `GET /pemohon/sc` · `GET /pemohon/sc/{id}/pratinjau` | Pengajuan SC · PDF ber-watermark |
 | `GET /pemohon/foto` · `POST /pemohon/foto/{id}` | Permintaan foto beserta `izin` · unggah `foto_1`/`foto_2` dengan header `X-Pemohon-Izin` (24 jam) |
 | `GET /pemohon/skhpp` · `POST /pemohon/skhpp/{id}/tinjauan` | Data untuk diperiksa · `{ "versi", "hasil": "benar"\|"koreksi", "koreksi": [{ "kunci", "isi" }] }` |
+| `GET /pemohon/chat` · `POST /pemohon/chat` | Live chat · `{ "isi", "nama", "no_wa" }`. Pemohon yang sudah masuk memakai `X-Pemohon-Akses`; tamu wajib mengisi `nama` dan menerima `data.token` untuk header `X-Pemohon-Chat` |
 
 Token dikirim di header `X-Pemohon-Akses`, berlaku 15 menit sejak terakhir dipakai dan paling lama 2 jam.
 
@@ -272,5 +273,6 @@ Token dikirim di header `X-Pemohon-Akses`, berlaku 15 menit sejak terakhir dipak
 | 429 | `terkunci` | Terlalu banyak salah (5 per 15 menit atau 10 per 24 jam per nomor; 20 per 15 menit per IP). `tunggu` = detik |
 | 401 | `akses_berakhir` | Token habis atau dicabut |
 | 403 | `akses_terbatas` | Token dari QR dipakai untuk SC atau data SKHPP |
+| 410 | `chat_berakhir` | Token chat tamu tidak dikenal lagi |
 | 410 | `link_tidak_berlaku` · `sudah_terkirim` · `izin_tidak_berlaku` · `pratinjau_berakhir` | Link, izin, atau pratinjau sudah berakhir |
 | 409 | `data_berubah` · `tidak_bisa_ditinjau` | Petugas baru mengubah data · SKHPP sudah disahkan atau dikembalikan |

@@ -57,8 +57,10 @@ class ApiClientAuth
         $isUpload = $request->isMethod('post') && $request->routeIs('api.v1.storage.uploads');
         // Satu klien ADMINTEL melayani semua pemohon; percobaan masuk dibatasi sendiri per nomor & IP (AksesPemohon).
         $isPemohon = $request->routeIs('api.v1.pemohon.*');
+        // Chat dicek tiap beberapa detik; hitungannya dipisah supaya tidak menghabiskan jatah masuk dan unggah foto.
+        $isChat = $request->routeIs('api.v1.pemohon.chat*');
         $limit = $isUpload || $isPemohon ? self::UPLOAD_PER_MINUTE : self::PER_MINUTE;
-        $key = 'api-v1:' . $client->id . ($isUpload ? ':upload' : ($isPemohon ? ':pemohon' : ''));
+        $key = 'api-v1:' . $client->id . ($isUpload ? ':upload' : ($isChat ? ':chat' : ($isPemohon ? ':pemohon' : '')));
         if (RateLimiter::tooManyAttempts($key, $limit)) {
             $retry = RateLimiter::availableIn($key);
             return $this->deny($client, $request, self::error(429, 'rate_limited', 'Terlalu banyak permintaan. Coba lagi dalam ' . $retry . ' detik.')
@@ -71,7 +73,9 @@ class ApiClientAuth
 
         $response = $next($request);
 
-        $this->record($client, $request, $response, $started);
+        if (!($isChat && $request->isMethod('get') && $response->isSuccessful())) { // pengecekan chat yang lancar hanya memenuhi log
+            $this->record($client, $request, $response, $started);
+        }
 
         return $response;
     }

@@ -105,6 +105,10 @@ class HandleInertiaRequests extends Middleware
             // --- BADGE AGENDA SURAT: surat menunggu disposisi (Komandan) / disposisi yang belum selesai (jabatan tujuan) ---
             'agenda_badge' => fn () => self::agendaBadge($request->user()),
 
+            // --- BADGE CHAT PEMOHON (ADMINTEL): percakapan yang belum dibaca petugas ---
+            'chat_pemohon_badge' => fn () => \App\Models\ChatPemohon::bolehMembalas($request->user())
+                ? (int) rescue(fn () => \App\Models\ChatPemohon::where('belum_dibaca', '>', 0)->count(), 0, false) : 0,
+
             // --- CSRF TOKEN (Cadangan untuk request manual) ---
             'csrf_token' => csrf_token(),
         ];

@@ -23,6 +23,7 @@ const PAGE_MODULES = {
     OpenMeetings: ['meetings'], Activities: ['activities'], PrintService: ['print'],
     Users: ['users'], Settings: ['settings'], Admin: ['*'], AuditLogs: ['*'], VisitorLogs: ['*'],
     Profile: ['users'],
+    ChatPemohon: [], // memuat datanya sendiri, juga saat petugas sedang mengetik
 };
 // Selalu memuat ulang (lonceng notifikasi & badge chat ada di semua halaman).
 const ALWAYS = ['notifications'];

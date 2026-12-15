@@ -193,6 +193,12 @@ class AksesPemohon
         return $this->fotoId !== null;
     }
 
+    /** Tanda pemilik chat. Hash terakhir = angkanya saja, jadi "22608/P" dan "22608" membuka percakapan yang sama. */
+    public function pemilikChat(): string
+    {
+        return IdentitasPemohon::sidik('chat|' . $this->hash[array_key_last($this->hash)] . '|' . $this->tanggalLahir);
+    }
+
     public function punyaData(): bool
     {
         return $this->skhpp()->exists() || $this->sc()->exists() || $this->foto()->isNotEmpty();

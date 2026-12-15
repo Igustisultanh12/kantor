@@ -604,6 +604,14 @@ Route::middleware('auth')->group(function () {
     // =====================================================================
     // MODUL UTAMA PENERBITAN & OTORITAS SKHPP (MILITER, SIPIL, NIKAH)
     // =====================================================================
+    // Live chat pemohon dari ADMINTEL
+    Route::prefix('/chat-pemohon')->name('chat-pemohon.')->controller(\App\Http\Controllers\ChatPemohonController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/data', 'data')->name('data');
+        Route::post('/{chat}/balas', 'balas')->whereNumber('chat')->name('balas');
+        Route::post('/{chat}/status', 'status')->whereNumber('chat')->name('status');
+    });
+
     Route::get('/skhpp', [SkhppController::class, 'index'])->name('skhpp.index');
     Route::get('/skhpp/create', [SkhppController::class, 'create'])->name('skhpp.create');
     // Permintaan pas foto: pemohon mengunggah lewat QR/link sekali pakai, atau petugas mengunggah sendiri
