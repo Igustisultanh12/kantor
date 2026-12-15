@@ -37,6 +37,12 @@ class PemohonApiTest extends TestCase
             (require database_path("migrations/{$m}.php"))->up();
         }
         ScSubmission::ensureSchema();
+        \Illuminate\Support\Facades\Schema::create('categories', function ($t) {
+            $t->id(); $t->string('name'); $t->string('code'); $t->timestamps();
+        });
+        \Illuminate\Support\Facades\Schema::create('sub_categories', function ($t) {
+            $t->id(); $t->foreignId('category_id'); $t->string('name'); $t->timestamps();
+        });
         // Laravel menyimpan daftar kolom model per proses; tes lain memakai tabel SC yang kolomnya lebih sedikit.
         (new \ReflectionProperty(\Illuminate\Database\Eloquent\Model::class, 'guardableColumns'))->setValue(null, []);
         $this->kunci = $this->klien(['pemohon.access']);
@@ -366,6 +372,18 @@ class PemohonApiTest extends TestCase
         $this->assertSame('koreksi', $s->fresh()->tinjauan_status);
         $this->assertSame('Alamat: Jl. Benar 9', $s->fresh()->tinjauan_catatan);
         $this->assertSame('Jl. Uji 1', $s->fresh()->alamat);
+
+        // Petugas melihat isi koreksi di daftar SKHPP, dan hilang setelah data diperbaiki.
+        $petugas = $this->makeUser();
+        $this->actingAs($petugas)->get('/skhpp')->assertInertia(fn ($p) => $p->where('koreksiPemohon.0.tinjauan_catatan', 'Alamat: Jl. Benar 9')->etc());
+        $s->fresh()->update(['alamat' => 'Jl. Benar 9']);
+        $this->actingAs($petugas)->get('/skhpp')->assertInertia(fn ($p) => $p->has('koreksiPemohon', 0)->etc());
+    }
+
+    public function test_edit_form_receives_the_exact_birth_date(): void
+    {
+        $s = $this->skhpp();
+        $this->actingAs($this->makeUser(['role' => 'admin']))->get("/skhpp/{$s->id}/edit")->assertInertia(fn ($p) => $p->where('skhpp.tanggal_lahir', '1990-05-17')->etc());
     }
 
     public function test_approved_skhpp_is_read_only(): void

@@ -1,6 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
+import KoreksiPemohon from '@/Components/KoreksiPemohon.vue';
 import SkhppForm from './Partials/SkhppForm.vue';
 
 defineProps({
@@ -36,6 +37,8 @@ defineProps({
                 <div class="text-xs font-black uppercase text-rose-700 tracking-wider">Catatan Revisi dari Komandan:</div>
                 <p class="text-xs font-semibold text-rose-900 leading-relaxed">"{{ skhpp.catatan_revisi }}"</p>
             </div>
+
+            <KoreksiPemohon :skhpp="skhpp" />
 
             <SkhppForm :skhpp="skhpp" :agenda-surat="agendaSurat" />
         </div>

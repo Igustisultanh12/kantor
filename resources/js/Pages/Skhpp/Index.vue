@@ -5,6 +5,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { fotoSkhppUrl } from '@/Utils/skhppFoto';
 import { ref, computed } from 'vue';
 import Swal from 'sweetalert2';
+import KoreksiPemohon from '@/Components/KoreksiPemohon.vue';
 import TinjauanPemohon from '@/Components/TinjauanPemohon.vue';
 import PermintaanFotoPanel from './Partials/PermintaanFotoPanel.vue';
 
@@ -13,6 +14,7 @@ const props = defineProps({
     filters: Object,
     permintaanFoto: { type: Array, default: () => [] },
     agendaSurat: { type: Object, default: () => ({}) },
+    koreksiPemohon: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -327,6 +329,13 @@ const formatDate = (dateStr) => {
                     <span>Terbitkan SKHPP Baru</span>
                 </Link>
             </div>
+
+            <!-- Koreksi data dari pemohon (ADMINTEL) -->
+            <section v-if="koreksiPemohon.length" aria-label="Koreksi dari pemohon" class="space-y-3">
+                <KoreksiPemohon v-for="k in koreksiPemohon" :key="k.id" :skhpp="k">
+                    <Link :href="route('skhpp.edit', k.id)" class="mt-3 inline-block px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition">Perbaiki data</Link>
+                </KoreksiPemohon>
+            </section>
 
             <!-- Permintaan pas foto dari pemohon (QR sekali pakai) -->
             <PermintaanFotoPanel :items="permintaanFoto" :agenda-surat="agendaSurat" />

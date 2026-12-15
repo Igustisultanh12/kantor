@@ -65,7 +65,7 @@ class Skhpp extends Model
         'has_pengikut' => 'boolean',
         'is_mitra_pks' => 'boolean',
         'nomor_tulis_tangan' => 'boolean',
-        'tanggal_lahir' => 'date',
+        'tanggal_lahir' => 'date:Y-m-d', // tanpa jam: kalau dikirim sebagai UTC, form Edit memundurkannya sehari
         'tanggal_skhpp' => 'date',
         'submitted_at' => 'datetime',
         'approved_at' => 'datetime',

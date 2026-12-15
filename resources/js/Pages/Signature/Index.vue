@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, router, usePage, Link } from '@inertiajs/vue3';
 import { fotoSkhppUrl } from '@/Utils/skhppFoto';
+import KoreksiPemohon from '@/Components/KoreksiPemohon.vue';
 import TinjauanPemohon from '@/Components/TinjauanPemohon.vue';
 import { ref, shallowRef, markRaw, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import Swal from 'sweetalert2';
@@ -998,6 +999,8 @@ const getStatusClass = (status) => {
             </button>
           </div>
         </div>
+
+        <KoreksiPemohon :skhpp="selectedSkhpp" class="shrink-0" />
 
         <!-- Scrollable Authentic SKHPP Preview Container (Mobile Responsive Scaling) -->
         <div class="flex-1 overflow-auto bg-slate-200/70 p-1.5 sm:p-6 border border-slate-300 rounded-2xl shadow-inner custom-scrollbar">

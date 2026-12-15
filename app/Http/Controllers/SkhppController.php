@@ -65,6 +65,10 @@ class SkhppController extends Controller
             // Closure: hanya dihitung bila diminta (muat ulang sebagian lewat realtime/panel tidak menghitung semuanya).
             'permintaanFoto' => fn () => \App\Models\SkhppPhotoRequest::whereIn('status', \App\Models\SkhppPhotoRequest::STATUS_TERBUKA)
                 ->latest('id')->get()->map->toPetugasArray()->values(),
+            // Koreksi pemohon (ADMINTEL) yang belum ditindaklanjuti, dari semua halaman daftar.
+            'koreksiPemohon' => fn () => Skhpp::where('status', 'pending')->where('tinjauan_status', 'koreksi')->latest('tinjauan_at')
+                ->get(['id', 'nama', 'tinjauan_status', 'tinjauan_catatan', 'tinjauan_at'])
+                ->map->only(['id', 'nama', 'tinjauan_status', 'tinjauan_catatan', 'tinjauan_at'])->values(),
             // Format & Jenis Surat untuk form QR permintaan foto (sama dengan form SKHPP)
             'agendaSurat' => fn () => $this->agendaSurat(),
         ]);
