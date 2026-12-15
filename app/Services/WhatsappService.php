@@ -73,7 +73,12 @@ class WhatsappService
                 return self::TERKIRIM;
             }
             Log::error("Server WA Port 3000 merespon gagal: " . $response->body());
-            $alasan = 'Gateway HTTP ' . $response->status() . ': ' . mb_substr(trim(strip_tags($response->body())), 0, 200);
+            // Ambil teks alasan dari JSON gateway bila ada ("message"/"error"), selain itu isi mentahnya.
+            $teks = $response->json('message') ?? $response->json('error') ?? trim(strip_tags($response->body()));
+            $alasan = 'Gateway HTTP ' . $response->status() . ': ' . mb_substr(is_string($teks) ? $teks : json_encode($teks), 0, 200);
+            if ($teks === 'bad-request') {
+                $alasan .= ' (ditolak server WhatsApp: cek nomor tujuan atau sambungkan ulang sesi WA)';
+            }
             // 503 = tidak ada sesi WhatsApp; 4xx = permintaan ditolak. 500 bisa terjadi setelah pesan keluar.
             if ($response->serverError() && $response->status() !== 503) {
                 WhatsappLog::catat($phone, self::TIDAK_PASTI, $message, $essential, $alasan);

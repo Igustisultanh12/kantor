@@ -69,6 +69,20 @@ class WhatsappLogTest extends TestCase
         $this->assertStringContainsString('HTTP 503', WhatsappLog::orderBy('id')->first()->error);
     }
 
+    public function test_isi_pesan_di_alamat_error_tidak_tersimpan(): void
+    {
+        $this->gateway(fn () => throw new ConnectionException('cURL error 35: SSL glitch (see https://curl.haxx.se/libcurl/c/libcurl-errors.html) for http://127.0.0.1:3000/send?number=628&msg=%2AKODE%20OTP%3A%20482913'));
+        WhatsappService::kirim('081200000009', 'Kode OTP: 482913');
+        $this->gateway(fn () => Http::response(['status' => 'error', 'ok' => false, 'message' => 'Nomor 62812 tidak terdaftar di WhatsApp.'], 404));
+        WhatsappService::kirim('081200000009', 'Halo');
+
+        [$a, $b] = WhatsappLog::orderBy('id')->get();
+        $this->assertSame('cURL error 35: SSL glitch', $a->error);
+        $this->assertSame('gagal', $b->status);
+        $this->assertSame('Gateway HTTP 404: Nomor 62812 tidak terdaftar di WhatsApp.', $b->error);
+        $this->assertSame('x msg=[disembunyikan]', WhatsappLog::bersihkanError('x msg=%2A482913'));
+    }
+
     public function test_token_aktivasi_disamarkan_di_ringkasan(): void
     {
         $this->assertSame('Token: ••••', WhatsappLog::ringkas("*Token: AB12CD*\nlanjut"));

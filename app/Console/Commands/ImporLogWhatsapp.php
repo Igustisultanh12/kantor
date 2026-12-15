@@ -98,7 +98,7 @@ class ImporLogWhatsapp extends Command
             if ($status === 'gagal' && $err !== null && str_contains($err, 'cURL error 28')) {
                 $status = 'tidak_pasti';
             }
-            $error = $status === 'terkirim' ? null : mb_substr(trim(($alasan ?? '') . ($err ?? '')), 0, 255);
+            $error = $status === 'terkirim' ? null : WhatsappLog::bersihkanError(trim(($alasan ?? '') . ($err ?? '')));
             $phone = isset($m['no']) ? preg_replace('/\D/', '', $m['no']) : null;
             if ($phone !== null && str_starts_with($phone, '0')) {
                 $phone = '62' . substr($phone, 1);

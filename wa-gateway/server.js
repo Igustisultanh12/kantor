@@ -828,10 +828,25 @@ app.get('/send', async (req, res) => {
         return res.status(503).json({ status: 'not_ready', ok: false, error: 'Tidak ada sesi WhatsApp yang terhubung di sistem.' });
     }
 
+    const jid = formatToJid(number);
+
+    // Nomor yang tidak punya WhatsApp membuat server WA membalas "bad-request". Cek dulu agar
+    // alasannya jelas (404) dan tidak dicatat sebagai "tidak pasti". Bila pengecekan sendiri
+    // gagal (jaringan), tetap lanjut kirim seperti biasa.
+    if (jid && jid.endsWith('@s.whatsapp.net')) {
+        try {
+            const [hasil] = await targetSession.sock.onWhatsApp(jid);
+            if (!hasil || !hasil.exists) {
+                return res.status(404).json({ status: 'error', ok: false, message: `Nomor ${jid.split('@')[0]} tidak terdaftar di WhatsApp.` });
+            }
+        } catch (cekErr) {
+            console.warn('Cek nomor WhatsApp gagal, tetap mencoba kirim:', cekErr.message);
+        }
+    }
+
     try {
-        const jid = formatToJid(number);
         await targetSession.sock.sendMessage(jid, { text: msg });
-        return res.json({ 
+        return res.json({
             status: 'success', 
             ok: true, 
             message: 'Pesan terkirim', 
@@ -839,6 +854,7 @@ app.get('/send', async (req, res) => {
             session: targetSession.sessionId 
         });
     } catch (err) {
+        console.error(`Kirim WA ke ${jid} gagal:`, err.message);
         return res.status(500).json({ status: 'error', ok: false, message: err.message });
     }
 });

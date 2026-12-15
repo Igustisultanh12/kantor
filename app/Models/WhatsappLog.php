@@ -28,13 +28,30 @@ class WhatsappLog extends Model
                 'status' => $status,
                 'summary' => static::ringkas($message),
                 'source' => static::sumber(),
-                'error' => $error !== null ? mb_substr($error, 0, 255) : null,
+                'error' => static::bersihkanError($error),
                 'essential' => $essential,
                 'user_id' => auth()->id(),
             ]);
         } catch (\Throwable $e) {
             Log::warning('WhatsappLog: gagal mencatat log: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Pesan error tanpa URL: error cURL memuat alamat gateway lengkap dengan isi pesan (msg=...),
+     * termasuk kode OTP/token. Alamat dibuang, sisanya dipotong 255 karakter.
+     */
+    public static function bersihkanError(?string $error): ?string
+    {
+        if ($error === null) {
+            return null;
+        }
+        $error = preg_replace('#\s*\(see https?://\S+\)#i', '', $error);
+        $error = preg_replace('#\s*for https?://\S+#i', '', $error);
+        $error = preg_replace('#https?://\S+#i', '[alamat disembunyikan]', $error);
+        $error = preg_replace('/\bmsg=\S+/i', 'msg=[disembunyikan]', $error);
+        $error = trim($error);
+        return $error === '' ? null : mb_substr($error, 0, 255);
     }
 
     /** Baris pertama pesan tanpa format WA; angka 4+ digit dan token huruf-angka disamarkan. */
