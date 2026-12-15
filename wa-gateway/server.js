@@ -321,6 +321,12 @@ async function createSession(sessionId, label = '', customFolder = null) {
         if (existing.status === 'CONNECTED' && existing.sock) {
             return existing;
         }
+        // Sesi lama yang tersangkut (CONNECTING/QR kedaluwarsa): tutup socket-nya dulu dan tandai
+        // "diganti" agar event close-nya tidak memicu sambung ulang yang bersaing dengan sesi baru.
+        if (existing.sock) {
+            existing.replaced = true;
+            try { existing.sock.end(undefined); } catch (e) { /* abaikan */ }
+        }
     }
 
     const sessionFolder = customFolder || path.join(SESSIONS_DIR, sessionId);
@@ -388,6 +394,7 @@ async function createSession(sessionId, label = '', customFolder = null) {
     // Pembaruan status sambungan
     sock.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect, qr } = update;
+        if (sessionData.replaced) return; // socket lama yang sudah digantikan sesi baru
 
         if (qr) {
             try {

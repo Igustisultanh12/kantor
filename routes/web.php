@@ -541,13 +541,20 @@ Route::middleware('auth')->group(function () {
         // Jalur MFA WhatsApp Gateway Engine Lokal (Port 3000)
         Route::get('/admin/setting/wa-status', function () {
             try {
+                // Hanya sesi 'dinas' yang dinilai: dulu status gabungan semua sesi dipakai, sehingga
+                // sesi lain yang terhubung membuat halaman mengira WA dinas tersambung dan QR tak tampil.
                 $data = Http::timeout(5)->get('http://127.0.0.1:3000/status')->throw()->json();
                 $dinas = collect($data['sessions'] ?? [])->firstWhere('sessionId', 'dinas');
+                $st = $dinas['status'] ?? null;
+                $qr = null;
+                if ($st === 'QR_READY') {
+                    $qr = Http::timeout(5)->get('http://127.0.0.1:3000/sessions/dinas/qr')->json('qr');
+                }
                 return response()->json([
                     'gateway' => true,
-                    'status' => $data['status'] ?? 'OFFLINE',
-                    'qr' => $data['qr'] ?? null,
-                    'session_status' => $dinas['status'] ?? null,
+                    'status' => $st === 'CONNECTED' ? 'ONLINE' : ($st === 'QR_READY' ? 'WAITING_SCAN' : 'OFFLINE'),
+                    'qr' => $qr,
+                    'session_status' => $st,
                     'phone' => $dinas['phone'] ?? null,
                 ]);
             } catch (\Exception $e) {
@@ -560,8 +567,9 @@ Route::middleware('auth')->group(function () {
             try {
                 $data = Http::timeout(5)->get('http://127.0.0.1:3000/status')->throw()->json();
                 $dinas = collect($data['sessions'] ?? [])->firstWhere('sessionId', 'dinas');
-                // Jangan buat socket ganda bila sesi masih hidup/menunggu scan
-                if (! $dinas || ($dinas['status'] ?? '') === 'DISCONNECTED') {
+                // Buat ulang kecuali sudah tersambung / QR sedang tampil. Sesi yang tersangkut "CONNECTING"
+                // juga dibuat ulang; gateway menutup socket lamanya lebih dulu.
+                if (! $dinas || ! in_array($dinas['status'] ?? '', ['CONNECTED', 'QR_READY'], true)) {
                     Http::timeout(30)->post('http://127.0.0.1:3000/sessions', [
                         'sessionId' => 'dinas',
                         'label' => 'WA Dinas Denintel',
