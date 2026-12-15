@@ -37,6 +37,8 @@ class PemohonApiTest extends TestCase
             (require database_path("migrations/{$m}.php"))->up();
         }
         ScSubmission::ensureSchema();
+        // Laravel menyimpan daftar kolom model per proses; tes lain memakai tabel SC yang kolomnya lebih sedikit.
+        (new \ReflectionProperty(\Illuminate\Database\Eloquent\Model::class, 'guardableColumns'))->setValue(null, []);
         $this->kunci = $this->klien(['pemohon.access']);
     }
 
