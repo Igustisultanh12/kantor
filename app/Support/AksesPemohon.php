@@ -48,13 +48,20 @@ class AksesPemohon
             return ['status' => 'terkunci', 'tunggu' => $tunggu];
         }
 
+        // Dihitung dulu, baru dicocokkan: puluhan tebakan yang datang bersamaan tidak bisa mendahului hitungan.
+        if ($tunggu = self::hitungPercobaan($nomor, $ip)) {
+            return ['status' => 'terkunci', 'tunggu' => $tunggu];
+        }
+
         $akses = new self($klienId, IdentitasPemohon::kandidat($nomor), $tanggalLahir, null, now()->timestamp);
         if ($akses->hash === [] || !$akses->punyaData()) {
-            self::catatSalah($nomor, $ip);
             return ['status' => 'tidak_cocok'];
         }
 
+        // Berhasil: percobaan ini bukan kesalahan. Hitungan harian tetap menyimpan kesalahan sebelumnya.
         RateLimiter::clear(self::kunciNomor($nomor, 0));
+        RateLimiter::decrement(self::kunciNomor($nomor, 1), self::BATAS_NOMOR[1][1]);
+        RateLimiter::decrement(self::kunciIp($ip), self::BATAS_IP[1]);
 
         return ['status' => 'ok', 'token' => $akses->terbitkan()];
     }
@@ -87,12 +94,20 @@ class AksesPemohon
         }
     }
 
-    private static function catatSalah(string $nomor, ?string $ip): void
+    /** @return int detik menunggu bila percobaan ini sudah melewati batas, 0 bila boleh */
+    private static function hitungPercobaan(string $nomor, ?string $ip): int
     {
-        foreach (self::BATAS_NOMOR as $i => [, $detik]) {
-            RateLimiter::hit(self::kunciNomor($nomor, $i), $detik);
+        $tunggu = 0;
+        $batas = [[self::kunciIp($ip), ...self::BATAS_IP]];
+        foreach (self::BATAS_NOMOR as $i => [$maks, $detik]) {
+            $batas[] = [self::kunciNomor($nomor, $i), $maks, $detik];
         }
-        RateLimiter::hit(self::kunciIp($ip), self::BATAS_IP[1]);
+        foreach ($batas as [$kunci, $maks, $detik]) {
+            if (RateLimiter::hit($kunci, $detik) > $maks) {
+                $tunggu = max($tunggu, 1, RateLimiter::availableIn($kunci));
+            }
+        }
+        return $tunggu;
     }
 
     private static function tungguNomor(string $nomor): int

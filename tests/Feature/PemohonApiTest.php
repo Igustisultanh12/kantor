@@ -171,6 +171,14 @@ class PemohonApiTest extends TestCase
         $this->masuk('22608', '1990-05-17', '198.51.100.99')->assertOk();
     }
 
+    public function test_successful_logins_do_not_count_as_attempts(): void
+    {
+        $this->skhpp();
+        for ($i = 0; $i < 25; $i++) {
+            $this->masuk('22608', '1990-05-17')->assertOk();
+        }
+    }
+
     public function test_daily_limit_survives_the_fifteen_minute_window(): void
     {
         $this->skhpp();

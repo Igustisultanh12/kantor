@@ -122,7 +122,7 @@ class PemohonController extends Controller
                 'catatan' => $s->catatan_petugas,
                 'sudah_diambil' => (bool) $s->is_taken,
                 'pratinjau_jam' => $s->is_sc_preview_available ? $s->sc_preview_remaining_hours : null,
-                'riwayat' => $s->logs->map(fn ($l) => ['tahap' => (int) $l->stage, 'judul' => $l->stage_title, 'catatan' => $l->notes, 'waktu' => ApiSync::iso($l->created_at)])->values(),
+                'riwayat' => $s->logs->map(fn ($l) => ['tahap' => (int) $l->stage, 'judul' => $l->stage_title, 'waktu' => ApiSync::iso($l->created_at)])->values(),
                 'dibuat' => ApiSync::iso($s->created_at),
             ]),
         ]);

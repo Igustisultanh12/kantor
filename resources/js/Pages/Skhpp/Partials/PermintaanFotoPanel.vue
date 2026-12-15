@@ -210,7 +210,7 @@ const adaItem = computed(() => props.items.length > 0);
                 <h2 class="text-sm font-black text-slate-900 uppercase tracking-tight">Foto dari Pemohon</h2>
                 <p class="text-xs text-slate-500">Isi data singkat, tunjukkan QR ke pemohon, lalu foto masuk ke sini tanpa perlu memuat ulang halaman.</p>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
             <button type="button" @click="bukaKunci" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black uppercase tracking-wider rounded-2xl transition">Buka kunci pemohon</button>
             <button type="button" @click="mulaiBaru" class="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider rounded-2xl transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2m4 0v6m-4 0h4"></path></svg>
