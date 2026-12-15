@@ -388,7 +388,7 @@ class UserController extends Controller
         $query = User::where('is_active', false)->whereNotNull('activation_token');
 
         if ($idsParam) {
-            $ids = explode(',', $idsParam);
+            $ids = array_values(array_filter(array_map('intval', explode(',', (string) $idsParam))));
             $query->whereIn('id', $ids);
         }
 
@@ -398,7 +398,8 @@ class UserController extends Controller
             return redirect()->back()->with('error', 'Tidak ada data token personel belum aktif yang dapat dicetak.');
         }
 
-        $pdf = Pdf::loadView('pdf.kodeverifikasi', compact('users'));
+        // Template memakai $personels (sebelumnya dikirim sebagai $users -> error 500).
+        $pdf = Pdf::loadView('pdf.kodeverifikasi', ['personels' => $users]);
         $pdf->setPaper('a4', 'portrait');
 
         return $pdf->stream('Kode_Verifikasi_Personel_SINDEN.pdf');
