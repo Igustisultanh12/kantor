@@ -89,7 +89,9 @@ class UserController extends Controller
             'users' => User::where('id', '!=', auth()->id()) 
                 ->orderBy('created_at', 'desc')
                 ->orderBy('is_active', 'asc') 
-                ->paginate(10),
+                ->paginate(10)
+                // Penanda untuk tombol kirim ulang aktivasi (token sendiri tetap tersembunyi).
+                ->through(fn (User $u) => $u->setAttribute('belum_aktivasi', !$u->is_active && !empty($u->activation_token))),
 
             'allUsers' => User::where('id', '!=', auth()->id())
                 ->orderBy('role', 'asc')
@@ -377,6 +379,49 @@ class UserController extends Controller
                 'message' => 'Terjadi kesalahan sistem: ' . ' (' . \App\Support\ErrorRef::log($e) . ')'
             ], 500);
         }
+    }
+
+    /**
+     * Kirim ulang token aktivasi ke WhatsApp personel yang belum aktivasi (token tidak diganti,
+     * jadi PDF token yang sudah dicetak tetap berlaku).
+     */
+    public function resendActivation(User $user)
+    {
+        if ($user->is_active || empty($user->activation_token)) {
+            return response()->json(['success' => false, 'message' => 'Akun ini sudah aktif atau tidak punya token aktivasi.'], 422);
+        }
+        if (empty($user->phone)) {
+            return response()->json(['success' => false, 'message' => 'Nomor WhatsApp personel belum diisi. Lengkapi lewat tombol Edit.'], 422);
+        }
+
+        $pesan = "*AKTIVASI AKSES SI SINDEN*\n\n" .
+                 "Mohon izin, *" . trim("{$user->pangkat} {$user->name}") . "*.\n" .
+                 "Berikut kami kirim ulang data aktivasi akun SINDEN Anda.\n\n" .
+                 "*Detail Aktivasi:*\n" .
+                 "- NRP: *{$user->nrp}*\n" .
+                 "- Email: *{$user->email}*\n" .
+                 "- Token: *{$user->activation_token}*\n\n" .
+                 "Silakan aktivasi akun dan buat password Anda di:\n" .
+                 "https://sisinden.my.id/aktivasi\n\n" .
+                 "_Token bersifat rahasia, jangan dibagikan._";
+
+        // essential: tetap terkirim walau notifikasi WA umum dimatikan Admin.
+        $hasil = WhatsappService::kirim($user->phone, $pesan, null, true);
+
+        AuditLog::create([
+            'user_id'          => auth()->id(),
+            'admin_name'       => auth()->user()->name,
+            'action'           => 'KIRIM ULANG AKTIVASI',
+            'target_personnel' => $user->name,
+            'description'      => "Mengirim ulang token aktivasi via WA ke {$user->name} (hasil: {$hasil})",
+            'ip_address'       => request()->ip(),
+        ]);
+
+        return match ($hasil) {
+            WhatsappService::TERKIRIM => response()->json(['success' => true, 'status' => $hasil, 'message' => "Token aktivasi dikirim ulang ke WhatsApp {$user->phone}."]),
+            WhatsappService::TIDAK_PASTI => response()->json(['success' => true, 'status' => $hasil, 'message' => 'Gateway WhatsApp lambat merespons; pesan kemungkinan tetap sampai. Cek menu Log WhatsApp.']),
+            default => response()->json(['success' => false, 'status' => $hasil, 'message' => 'Gagal mengirim ke WhatsApp. Alasannya ada di menu Log WhatsApp.'], 422),
+        };
     }
 
     /**

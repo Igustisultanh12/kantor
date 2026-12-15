@@ -465,6 +465,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/signature-requests/clear-all', [SignatureRequestController::class, 'clearAll'])->name('signature.clear-all');
         Route::get('/users/print-report-pdf', [UserController::class, 'printPdf'])->name('users.print-pdf');
         Route::get('/users/print-token-pdf', [UserController::class, 'printTokenPdf'])->name('users.print-token-pdf');
+        Route::post('/users/{user}/kirim-ulang-aktivasi', [UserController::class, 'resendActivation'])->whereNumber('user')->middleware('throttle:10,1')->name('users.resend-activation');
 
         // Manajemen Personel Internal & Token Akses
         Route::get('/users', [UserController::class, 'index'])->name('users.index');

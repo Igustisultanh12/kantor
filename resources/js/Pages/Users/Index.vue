@@ -44,6 +44,40 @@ const showPersonnelDetail = (u) => {
 const printSingleTokenPdf = (userId) => {
     window.open(route('users.print-token-pdf', { ids: userId }), '_blank');
 };
+
+// Kirim ulang token aktivasi ke WhatsApp (hanya untuk akun yang belum aktivasi).
+const resendingId = ref(null);
+const resendActivation = async (u) => {
+    const ok = await Swal.fire({
+        title: 'Kirim ulang aktivasi?',
+        text: `Token aktivasi akan dikirim ke WhatsApp ${u.pangkat || ''} ${u.name}${u.phone ? ` (${u.phone})` : ''}.`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#059669',
+        cancelButtonColor: '#94a3b8',
+        confirmButtonText: 'Kirim',
+        cancelButtonText: 'Batal',
+    });
+    if (!ok.isConfirmed) return;
+
+    resendingId.value = u.id;
+    try {
+        const res = await axios.post(route('users.resend-activation', u.id));
+        Swal.fire({
+            title: res.data.status === 'tidak_pasti' ? 'Kemungkinan terkirim' : 'Terkirim',
+            text: res.data.message,
+            icon: res.data.status === 'tidak_pasti' ? 'info' : 'success',
+            confirmButtonColor: '#2563eb',
+        });
+    } catch (err) {
+        const msg = err.response?.status === 429
+            ? 'Terlalu sering. Tunggu sebentar lalu coba lagi.'
+            : (err.response?.data?.message || 'Gagal mengirim ulang aktivasi.');
+        Swal.fire({ title: 'Gagal', text: msg, icon: 'error', confirmButtonColor: '#2563eb' });
+    } finally {
+        resendingId.value = null;
+    }
+};
 const showPasswordModal = ref(false);
 const showEditModal = ref(false);
 const showAddModal = ref(false); 
@@ -780,104 +814,115 @@ onUnmounted(() => {
             </div>
 
             <!-- Table Card -->
-            <div class="bg-white rounded-2xl sm:rounded-3xl border border-[#E2E8F0] shadow-xs overflow-hidden p-3 sm:p-6">
+            <div class="bg-white rounded-2xl sm:rounded-3xl border border-[#E2E8F0] shadow-xs overflow-hidden">
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
+                    <table class="w-full text-left border-collapse min-w-[960px]">
                         <thead>
-                            <tr class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                                <th class="pb-4 px-4">Personel</th>
-                                <th class="pb-4 px-4 text-center">Identitas (NRP)</th>
-                                <th class="pb-4 px-4 text-center">Status</th>
-                                <th class="pb-4 px-4 text-right">Opsi Kelola</th>
+                            <tr class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide bg-slate-50/70 border-b border-slate-100">
+                                <th class="py-3 px-5">Personel</th>
+                                <th class="py-3 px-4">Status</th>
+                                <th class="py-3 px-4">Hak akses</th>
+                                <th class="py-3 px-5 text-right">Aksi</th>
                             </tr>
                         </thead>
-                    <tbody class="divide-y divide-gray-50 text-[11px]">
-                        <tr v-for="user in users.data" :key="user.id" class="group hover:bg-indigo-50/30 transition-all">
-                            <td class="py-6 px-4">
-                                <div class="flex flex-col leading-tight">
-                                    <button @click="showPersonnelDetail(user)" class="text-left font-black text-indigo-600 hover:text-indigo-900 hover:underline cursor-pointer transition text-xs">{{ user.name }}</button>
-                                    <span class="text-[9px] text-gray-400 font-bold tracking-tighter">{{ user.email }}</span>
-                                    <span v-if="user.phone" class="text-[8px] text-indigo-500 font-bold mt-1">WA: {{ user.phone }}</span>
-                                </div>
-                            </td>
-                            <td class="py-6 px-4 text-center">
-                                <div class="flex flex-col leading-tight">
-                                    <span class="font-black text-gray-800 uppercase italic">{{ user.pangkat || 'BELUM DIISI' }}</span>
-                                    <span class="text-[10px] text-indigo-500 font-black">NRP. {{ user.nrp || '-' }}</span>
-                                </div>
-                            </td>
-                            <td class="py-6 px-4 text-center">
-                                <span :class="getStatusClass(user.is_active)" class="px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest border">
-                                    {{ user.is_active ? 'TERVERIFIKASI' : 'SUSPEND' }}
-                                </span>
-                            </td>
-                            <td class="py-6 px-4 text-right">
-                                <div class="flex items-center justify-end gap-2">
-                                    <button @click="showPersonnelDetail(user)" class="p-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white rounded-lg transition-colors shadow-xs" title="Buka Detail & Matriks Akses Personel">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                                    </button>
-                                    <button @click="startEdit(user)" class="p-2 bg-gray-50 text-gray-400 hover:text-indigo-600 rounded-lg transition-colors">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                        </svg>
-                                    </button>
-                                    <button @click="toggleMitraAccess(user)" 
-                                        :class="user.can_access_mitra ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-600 hover:text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-700 hover:text-white'"class="px-2.5 py-1.5 text-[8px] font-black uppercase rounded-lg transition-all shadow-xs"title="Toggle Hak Akses Modul Mitra"> Mitra: {{ user.can_access_mitra ? 'AKTIF' : 'OFF' }}
-                                    </button>
-                                    <button @click="toggleTechnicalCashAccess(user)" 
-                                        :class="user.can_access_technical_cash ? 'bg-cyan-100 text-cyan-800 hover:bg-cyan-600 hover:text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-700 hover:text-white'"class="px-2.5 py-1.5 text-[8px] font-black uppercase rounded-lg transition-all shadow-xs"title="Toggle Hak Akses Buku Kas Dan Unit Teknis"> Kas Teknis: {{ user.can_access_technical_cash ? 'AKTIF' : 'OFF' }}
-                                    </button>
-                                    <button @click="toggleKoperasiAccess(user)" 
-                                        :class="user.can_manage_koperasi ? 'bg-violet-100 text-violet-800 hover:bg-violet-600 hover:text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-700 hover:text-white'" class="px-2.5 py-1.5 text-[8px] font-black uppercase rounded-lg transition-all shadow-xs" title="Toggle Hak Akses Pengurus Simpan Pinjam (Koperasi)"> Koperasi: {{ user.can_manage_koperasi ? 'PENGURUS' : 'OFF' }}
-                                    </button>
-                                    <button @click="toggleIbuBetiAccess(user)" 
-                                        :class="user.can_access_ibu_beti ? 'bg-pink-100 text-pink-700 hover:bg-pink-600 hover:text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-700 hover:text-white'" class="px-2.5 py-1.5 text-[8px] font-black uppercase rounded-lg transition-all shadow-xs" title="Toggle Hak Akses Rekening Ibu Beti"> Ibu Beti: {{ user.can_access_ibu_beti ? 'AKTIF' : 'OFF' }}
-                                    </button>
-                                    <button @click="toggleMfaAccess(user)" 
-                                        :class="user.mfa_enabled ? 'bg-amber-100 text-amber-800 hover:bg-amber-600 hover:text-white border border-amber-200' : 'bg-slate-100 text-slate-500 hover:bg-slate-700 hover:text-white border border-slate-200'" 
-                                        class="px-2.5 py-1.5 text-[8px] font-black uppercase rounded-lg transition-all shadow-xs flex items-center gap-1 cursor-pointer" 
-                                        title="Toggle M2F OTP WhatsApp (Verifikasi Login 2 Langkah)">
-                                        <svg class="w-3 h-3" :class="user.mfa_enabled ? 'text-amber-700' : 'text-slate-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                        <span>M2F WA: {{ user.mfa_enabled ? 'AKTIF' : 'OFF' }}</span>
-                                    </button>
-                                                                        <button v-if="!user.is_active" @click="printSingleTokenPdf(user.id)" class="px-2.5 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[8px] font-black uppercase rounded-lg hover:bg-emerald-600 hover:text-white transition-all shadow-xs flex items-center gap-1 cursor-pointer" title="Cetak Token PDF Perorangan">
-                                        <svg class="w-3 h-3 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                                        <span>PDF</span>
-                                    </button>
-                                    <button @click="requestToken(user)" class="px-3 py-2 bg-amber-100 text-amber-700 text-[8px] font-black uppercase rounded-lg hover:bg-amber-500 hover:text-white transition-all shadow-sm" title="Generate Token Reset Password 6-Digit"> Req Token
-                                    </button>
-                                    <button @click="openChangePasswordModal(user)" class="px-2.5 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[8px] font-black uppercase rounded-lg hover:bg-indigo-600 hover:text-white transition-all shadow-xs flex items-center gap-1 cursor-pointer" title="Ubah Password Akun Personel Secara Langsung">
-                                        <svg class="w-3 h-3 text-indigo-600 group-hover:text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
-                                        <span>Ubah Pass</span>
-                                    </button>
-                                    <button @click="startConfirmation(user)" 
-                                        :class="user.is_active ? 'border-rose-500 text-rose-500 hover:bg-rose-500 hover:text-white' : 'bg-indigo-600 text-white hover:bg-indigo-700'"class="px-5 py-2 font-black text-[9px] uppercase rounded-xl shadow-lg transition-all active:scale-95 border-2 border-transparent">
-                                        {{ user.is_active ? 'SUSPEND' : 'AKTIFKAN' }}
-                                    </button>
-                                    <button @click="deleteUser(user)" class="p-2 text-gray-300 hover:text-rose-600 transition-colors text-lg">
-                                        &times;
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr v-for="user in users.data" :key="user.id" class="align-top hover:bg-slate-50/60 transition-colors">
+                                <!-- Personel -->
+                                <td class="py-4 px-5 min-w-[220px]">
+                                    <button type="button" class="text-left text-sm font-semibold text-slate-900 hover:text-blue-700 hover:underline cursor-pointer" @click="showPersonnelDetail(user)">{{ user.name }}</button>
+                                    <p class="text-xs text-slate-600 mt-0.5">{{ user.pangkat || 'Pangkat belum diisi' }} · NRP {{ user.nrp || '-' }}</p>
+                                    <p class="text-xs text-slate-400 mt-0.5 truncate max-w-[260px]">{{ user.email }}<template v-if="user.phone"> · WA {{ user.phone }}</template></p>
+                                </td>
 
-            <div class="mt-8 flex items-center justify-between px-4">
-                <div class="text-[10px] font-bold text-gray-400 uppercase italic"> Showing {{ users.from }} to {{ users.to }} of {{ users.total }} Personnels
+                                <!-- Status -->
+                                <td class="py-4 px-4 whitespace-nowrap">
+                                    <span v-if="user.is_active" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Aktif
+                                    </span>
+                                    <span v-else-if="user.belum_aktivasi" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Belum aktivasi
+                                    </span>
+                                    <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Suspend
+                                    </span>
+                                </td>
+
+                                <!-- Hak akses: klik untuk menyalakan / mematikan -->
+                                <td class="py-4 px-4">
+                                    <div class="flex flex-wrap gap-1.5 max-w-[300px]">
+                                        <button
+                                            v-for="a in [
+                                                { label: 'Mitra', on: user.can_access_mitra, fn: toggleMitraAccess, title: 'Hak akses Modul Mitra' },
+                                                { label: 'Kas Teknis', on: user.can_access_technical_cash, fn: toggleTechnicalCashAccess, title: 'Hak akses Buku Kas Unit Teknis' },
+                                                { label: 'Koperasi', on: user.can_manage_koperasi, fn: toggleKoperasiAccess, title: 'Pengurus Simpan Pinjam (Koperasi)' },
+                                                { label: 'Ibu Beti', on: user.can_access_ibu_beti, fn: toggleIbuBetiAccess, title: 'Hak akses Rekening Ibu Beti' },
+                                                { label: 'OTP WA', on: user.mfa_enabled, fn: toggleMfaAccess, title: 'Verifikasi login 2 langkah lewat WhatsApp' },
+                                            ]"
+                                            :key="a.label"
+                                            type="button"
+                                            class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-medium transition cursor-pointer"
+                                            :class="a.on ? 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'"
+                                            :title="`${a.title}: ${a.on ? 'aktif' : 'mati'} (klik untuk mengubah)`"
+                                            :aria-pressed="!!a.on"
+                                            @click="a.fn(user)"
+                                        >
+                                            <span class="w-1.5 h-1.5 rounded-full" :class="a.on ? 'bg-blue-500' : 'bg-slate-300'"></span>{{ a.label }}
+                                        </button>
+                                    </div>
+                                </td>
+
+                                <!-- Aksi -->
+                                <td class="py-4 px-5">
+                                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                        <button v-if="user.belum_aktivasi" type="button" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60" :disabled="resendingId === user.id" title="Kirim ulang token aktivasi ke WhatsApp personel" @click="resendActivation(user)">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" /></svg>
+                                            {{ resendingId === user.id ? 'Mengirim...' : 'Kirim ulang aktivasi' }}
+                                        </button>
+                                        <button v-if="!user.is_active" type="button" class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium cursor-pointer" title="Cetak token aktivasi (PDF)" @click="printSingleTokenPdf(user.id)">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z" /></svg>
+                                            PDF
+                                        </button>
+                                        <button type="button" class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium cursor-pointer" title="Buat token reset password 6 digit" @click="requestToken(user)">Token reset</button>
+                                        <button type="button" class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium cursor-pointer" title="Ubah password akun secara langsung" @click="openChangePasswordModal(user)">Ubah sandi</button>
+                                        <button
+                                            type="button"
+                                            class="h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer transition"
+                                            :class="user.is_active ? 'border border-rose-200 text-rose-600 hover:bg-rose-50' : 'bg-blue-600 hover:bg-blue-700 text-white'"
+                                            @click="startConfirmation(user)"
+                                        >{{ user.is_active ? 'Suspend' : 'Aktifkan' }}</button>
+
+                                        <span class="w-px h-5 bg-slate-200 mx-0.5" aria-hidden="true"></span>
+                                        <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-700 cursor-pointer" title="Detail & matriks akses" aria-label="Detail personel" @click="showPersonnelDetail(user)">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                                        </button>
+                                        <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-700 cursor-pointer" title="Edit data personel" aria-label="Edit personel" @click="startEdit(user)">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                        </button>
+                                        <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer" title="Hapus personel" aria-label="Hapus personel" @click="deleteUser(user)">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M4 7h16M10 3h4a1 1 0 011 1v3H9V4a1 1 0 011-1z" /></svg>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr v-if="users.data.length === 0">
+                                <td colspan="4" class="py-10 text-center text-sm text-slate-500">Belum ada personel.</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
-                <div class="flex gap-1">
-                    <Link v-for="(link, index) in users.links" :key="index"
-                        :href="link.url || '#'"v-html="link.label"
-                        :class="[
-                            'px-4 py-2 rounded-xl text-[10px] font-black transition-all border',
-                            link.active ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-white text-gray-400 border-gray-100 hover:bg-gray-50',
-                            !link.url ? 'opacity-30 cursor-not-allowed' : ''
-                        ]"
-                    />
+                <div class="px-5 py-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p class="text-xs text-slate-500">Menampilkan {{ users.from || 0 }}–{{ users.to || 0 }} dari {{ users.total }} personel</p>
+                    <div class="flex flex-wrap gap-1">
+                        <Link v-for="(link, index) in users.links" :key="index"
+                            :href="link.url || '#'" v-html="link.label" preserve-scroll
+                            :class="[
+                                'min-w-8 px-2.5 py-1.5 rounded-lg text-xs transition',
+                                link.active ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100',
+                                !link.url ? 'opacity-40 pointer-events-none' : ''
+                            ]"
+                        />
+                    </div>
                 </div>
-            </div>
         </div>
         </div>
 
