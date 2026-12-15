@@ -104,16 +104,64 @@ class SkhppFormFlowTest extends TestCase
 
     public function test_unused_request_photos_are_deleted_after_skhpp_saved(): void
     {
-        Storage::disk('public')->put('skhpp_photos/pemohon1.jpg', 'x');
-        Storage::disk('public')->put('skhpp_photos/pemohon2.jpg', 'x');
+        Storage::disk('local')->put('skhpp_photos/pemohon1.jpg', 'x');
+        Storage::disk('local')->put('skhpp_photos/pemohon2.jpg', 'x');
         // Permintaan pernikahan, tapi petugas mengganti foto_1 di form dan menyimpan sebagai non-pernikahan.
         $r = $this->permintaanFoto(['is_pernikahan' => true, 'foto_1' => 'skhpp_photos/pemohon1.jpg', 'foto_2' => 'skhpp_photos/pemohon2.jpg']);
 
         $this->actingAs($this->makeUser())->post('/skhpp', $this->payload(['photo_request_id' => $r->id]))->assertSessionHasNoErrors();
 
-        Storage::disk('public')->assertMissing('skhpp_photos/pemohon1.jpg');
-        Storage::disk('public')->assertMissing('skhpp_photos/pemohon2.jpg');
-        Storage::disk('public')->assertExists(Skhpp::firstOrFail()->foto_1);
+        Storage::disk('local')->assertMissing('skhpp_photos/pemohon1.jpg');
+        Storage::disk('local')->assertMissing('skhpp_photos/pemohon2.jpg');
+        Storage::disk('local')->assertExists(Skhpp::firstOrFail()->foto_1);
+    }
+
+    public function test_photos_are_private_shown_to_staff_and_hidden_from_public_verification(): void
+    {
+        $this->actingAs($this->makeUser())->post('/skhpp', $this->payload())->assertSessionHasNoErrors();
+        $skhpp = Skhpp::firstOrFail();
+        $this->assertSame([], Storage::disk('public')->allFiles('skhpp_photos'));
+        Storage::disk('local')->assertExists($skhpp->foto_1);
+
+        $this->get("/skhpp/{$skhpp->id}/foto/1")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->get("/skhpp/{$skhpp->id}/foto/2")->assertNotFound();
+        $this->assertNotNull(\App\Support\SkhppPdf::bahan($skhpp)['foto1']); // naskah PDF & DOCX tetap berfoto
+
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $this->get("/skhpp/{$skhpp->id}/foto/1")->assertRedirect();
+
+        // Halaman verifikasi memeriksa kode berkas dinas lebih dulu.
+        Schema::create('signature_requests', function (Blueprint $t) {
+            $t->id(); $t->string('verification_code')->nullable();
+        });
+        $skhpp->update(['status' => 'approved', 'approved_at' => now()]);
+        $this->get('/verify-skhpp/' . $skhpp->verification_code)->assertOk()
+            ->assertInertia(fn ($p) => $p->where('skhpp.nama', 'Ketut Uji')->missing('skhpp.foto_1')->missing('skhpp.foto_2'));
+    }
+
+    public function test_old_public_photos_still_open_and_can_be_moved(): void
+    {
+        Storage::disk('public')->put('skhpp_photos/lama.jpg', 'isi-foto-lama');
+        $user = $this->makeUser();
+        $this->actingAs($user)->post('/skhpp', $this->payload())->assertSessionHasNoErrors();
+        $skhpp = Skhpp::firstOrFail();
+        $skhpp->update(['foto_1' => 'skhpp_photos/lama.jpg']);
+        $this->get("/skhpp/{$skhpp->id}/foto/1")->assertOk(); // sebelum dipindah
+
+        $this->artisan('skhpp:pindah-foto')->assertSuccessful();
+        Storage::disk('public')->assertExists('skhpp_photos/lama.jpg'); // pratinjau tidak mengubah
+
+        $this->artisan('skhpp:pindah-foto', ['--simpan' => true])->assertSuccessful();
+        Storage::disk('public')->assertMissing('skhpp_photos/lama.jpg');
+        $this->assertSame('isi-foto-lama', Storage::disk('local')->get('skhpp_photos/lama.jpg'));
+        $this->get("/skhpp/{$skhpp->id}/foto/1")->assertOk();
+
+        // Nama sama tetapi isi berbeda: tidak ada yang dihapus atau ditimpa.
+        Storage::disk('public')->put('skhpp_photos/lama.jpg', 'isi-lain');
+        $this->artisan('skhpp:pindah-foto', ['--simpan' => true])->assertFailed();
+        Storage::disk('public')->assertExists('skhpp_photos/lama.jpg');
+        $this->assertSame('isi-foto-lama', Storage::disk('local')->get('skhpp_photos/lama.jpg'));
     }
 
     public function test_request_reopens_when_skhpp_creation_fails(): void

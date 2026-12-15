@@ -1,6 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { fotoSkhppUrl } from '@/Utils/skhppFoto';
 import { ref, computed, onMounted } from 'vue';
 import Swal from 'sweetalert2';
 import { jenisIdentitas, berpangkat, labelIdentitas, jumlahPengikut, teksPengikut, labelPengikut, judulLampiran } from '@/Utils/skhppIdentitas';
@@ -331,11 +332,11 @@ const formatDateIndo = (dateStr) => {
                             <!-- Pas Foto Section 4x6 (Nempel Berhimpitan Tanpa Border) -->
                             <div class="flex items-center gap-1 pr-1 shrink-0">
                                 <div v-if="skhpp.foto_1" class="text-center">
-                                    <img :src="'/storage/' + skhpp.foto_1" class="w-[4cm] h-[6cm] object-cover border-none inline-block align-top" />
+                                    <img :src="fotoSkhppUrl(skhpp, 1)" class="w-[4cm] h-[6cm] object-cover border-none inline-block align-top" />
                                     <div v-if="skhpp.is_pernikahan" class="text-[9px] font-normal mt-1 uppercase">Suami</div>
                                 </div>
                                 <div v-if="skhpp.is_pernikahan && skhpp.foto_2" class="text-center">
-                                    <img :src="'/storage/' + skhpp.foto_2" class="w-[4cm] h-[6cm] object-cover border-none inline-block align-top" />
+                                    <img :src="fotoSkhppUrl(skhpp, 2)" class="w-[4cm] h-[6cm] object-cover border-none inline-block align-top" />
                                     <div class="text-[9px] font-normal mt-1 uppercase">Istri</div>
                                 </div>
                             </div>

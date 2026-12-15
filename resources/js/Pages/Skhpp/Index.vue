@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AuditTrailModal from '@/Components/AuditTrailModal.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { fotoSkhppUrl } from '@/Utils/skhppFoto';
 import { ref, computed } from 'vue';
 import Swal from 'sweetalert2';
 import PermintaanFotoPanel from './Partials/PermintaanFotoPanel.vue';
@@ -389,7 +390,7 @@ const formatDate = (dateStr) => {
 
                                 <td class="py-4 px-6">
                                     <div class="flex items-center gap-3">
-                                        <img v-if="skhpp.foto_1" :src="'/storage/' + skhpp.foto_1" class="w-10 h-12 object-cover rounded-lg border border-slate-200 shadow-xs" />
+                                        <img v-if="skhpp.foto_1" :src="fotoSkhppUrl(skhpp, 1)" class="w-10 h-12 object-cover rounded-lg border border-slate-200 shadow-xs" />
                                         <div>
                                             <div class="font-bold text-slate-900">{{ skhpp.nama }}</div>
                                             <div class="text-[10px] text-blue-600 font-semibold uppercase">

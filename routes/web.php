@@ -610,9 +610,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/skhpp/permintaan-foto/{photoRequest}/link-baru', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'relink'])->name('skhpp.photo-requests.relink');
     Route::post('/skhpp/permintaan-foto/{photoRequest}/foto-ulang', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'requestAgain'])->name('skhpp.photo-requests.again');
     Route::post('/skhpp/permintaan-foto/{photoRequest}/foto',[\App\Http\Controllers\SkhppPhotoRequestController::class, 'upload'])->name('skhpp.photo-requests.upload');
+    Route::get('/skhpp/permintaan-foto/{photoRequest}/foto/{nomor}', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'foto'])->where('nomor', '[12]')->name('skhpp.photo-requests.foto');
     Route::delete('/skhpp/permintaan-foto/{photoRequest}', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'destroy'])->name('skhpp.photo-requests.destroy');
     Route::post('/skhpp', [SkhppController::class, 'store'])->name('skhpp.store');
     Route::get('/skhpp/{id}', [SkhppController::class, 'show'])->name('skhpp.show');
+    Route::get('/skhpp/{id}/foto/{nomor}', [SkhppController::class, 'foto'])->whereNumber('id')->where('nomor', '[12]')->name('skhpp.foto');
     Route::get('/skhpp/{id}/export-pdf', [SkhppController::class, 'exportPdf'])->name('skhpp.export-pdf');
     Route::get('/skhpp/{id}/export-docx', [SkhppController::class, 'exportDocx'])->name('skhpp.export-docx');
     Route::get('/skhpp/{id}/edit', [SkhppController::class, 'edit'])->name('skhpp.edit');

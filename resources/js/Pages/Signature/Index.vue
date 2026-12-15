@@ -1,6 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, router, usePage, Link } from '@inertiajs/vue3';
+import { fotoSkhppUrl } from '@/Utils/skhppFoto';
 import { ref, shallowRef, markRaw, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import Swal from 'sweetalert2';
 import interact from 'interactjs';
@@ -1106,13 +1107,13 @@ const getStatusClass = (status) => {
                 <!-- Pas Foto Section 4x6 (Nempel Berhimpitan Tanpa Border) -->
                 <div class="flex items-center gap-1 shrink-0">
                     <div v-if="selectedSkhpp.foto_1" class="w-[3.2cm] h-[4.8cm] sm:w-[4cm] sm:h-[6cm] bg-slate-100 flex items-center justify-center text-[9pt] sm:text-[10pt] text-slate-400 overflow-hidden">
-                        <img :src="'/storage/' + selectedSkhpp.foto_1" class="w-full h-full object-cover" />
+                        <img :src="fotoSkhppUrl(selectedSkhpp, 1)" class="w-full h-full object-cover" />
                     </div>
                     <div v-else class="w-[3.2cm] h-[4.8cm] sm:w-[4cm] sm:h-[6cm] border border-slate-300 bg-slate-100 flex items-center justify-center text-[9pt] sm:text-[10pt] text-slate-400 overflow-hidden">
                         <span>FOTO 4x6</span>
                     </div>
                     <div v-if="selectedSkhpp.is_pernikahan && selectedSkhpp.foto_2" class="w-[3.2cm] h-[4.8cm] sm:w-[4cm] sm:h-[6cm] bg-slate-100 flex items-center justify-center text-[9pt] sm:text-[10pt] text-slate-400 overflow-hidden">
-                        <img :src="'/storage/' + selectedSkhpp.foto_2" class="w-full h-full object-cover" />
+                        <img :src="fotoSkhppUrl(selectedSkhpp, 2)" class="w-full h-full object-cover" />
                     </div>
                 </div>
 
