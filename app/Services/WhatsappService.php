@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\WhatsappLog;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -36,11 +37,13 @@ class WhatsappService
         $enabled = \App\Models\Setting::where('key', 'wa_notifications_enabled')->value('value') ?? '1';
         if ($enabled === '0' && !$essential) {
             Log::info("WhatsappService: Notifikasi WA diblokir oleh Admin (Status Master: NONAKTIF). Target: {$target}");
+            WhatsappLog::catat($target, self::GAGAL, $message, $essential, 'Notifikasi WA dimatikan di Pengaturan');
             return self::GAGAL;
         }
 
         if (empty($target)) {
             Log::warning("WhatsappService: Target phone number is empty.");
+            WhatsappLog::catat(null, self::GAGAL, $message, $essential, 'Nomor tujuan kosong');
             return self::GAGAL;
         }
 
@@ -66,20 +69,28 @@ class WhatsappService
 
             if ($response->successful()) {
                 Log::info("WA Terkirim ke: {$phone}");
+                WhatsappLog::catat($phone, self::TERKIRIM, $message, $essential);
                 return self::TERKIRIM;
             }
             Log::error("Server WA Port 3000 merespon gagal: " . $response->body());
+            $alasan = 'Gateway HTTP ' . $response->status() . ': ' . mb_substr(trim(strip_tags($response->body())), 0, 200);
             // 503 = tidak ada sesi WhatsApp; 4xx = permintaan ditolak. 500 bisa terjadi setelah pesan keluar.
             if ($response->serverError() && $response->status() !== 503) {
+                WhatsappLog::catat($phone, self::TIDAK_PASTI, $message, $essential, $alasan);
                 return self::TIDAK_PASTI;
             }
+            WhatsappLog::catat($phone, self::GAGAL, $message, $essential, $alasan);
+            return self::GAGAL;
 
         } catch (\Exception $e) {
             Log::error("Koneksi ke Server WA Gagal: " . $e->getMessage());
             // cURL 28 = batas waktu habis saat menunggu balasan; permintaannya sudah diterima gateway.
             if (str_contains($e->getMessage(), 'cURL error 28')) {
+                WhatsappLog::catat($phone, self::TIDAK_PASTI, $message, $essential, 'Gateway tidak membalas dalam 10 detik (pesan mungkin tetap terkirim)');
                 return self::TIDAK_PASTI;
             }
+            WhatsappLog::catat($phone, self::GAGAL, $message, $essential, str_contains($e->getMessage(), 'cURL error 7') ? 'Gateway WhatsApp tidak berjalan (port 3000 tidak bisa dihubungi)' : $e->getMessage());
+            return self::GAGAL;
         }
 
         return self::GAGAL;

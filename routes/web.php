@@ -521,6 +521,9 @@ Route::middleware('auth')->group(function () {
         // Log Aktivitas: jejak aksi semua pengguna terhadap data (bukan login) + cetak PDF.
         Route::get('/activity-logs', [\App\Http\Controllers\ActivityLogController::class, 'index'])->name('activity-logs.index');
         Route::get('/activity-logs/pdf', [\App\Http\Controllers\ActivityLogController::class, 'pdf'])->middleware('throttle:10,1')->name('activity-logs.pdf');
+
+        // Log WhatsApp: pesan gateway yang terkirim / tidak pasti / gagal.
+        Route::get('/whatsapp-logs', [\App\Http\Controllers\WhatsappLogController::class, 'index'])->name('whatsapp-logs.index');
         
         // Cek Sistem & Monitoring Server Admin (Speedtest, Disk, CPU, RAM, VRAM)
         Route::get('/admin/system-check', [SystemCheckController::class, 'index'])->name('system-check.index');

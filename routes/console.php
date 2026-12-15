@@ -38,5 +38,10 @@ Artisan::command('api:prune', function () {
 Schedule::command('api:webhooks-retry')->everyMinute()->withoutOverlapping()->name('api-webhooks-retry');
 Schedule::command('api:prune')->dailyAt('02:30')->name('api-prune');
 
+// Log WhatsApp lebih dari 90 hari dihapus.
+Schedule::call(fn () => \Illuminate\Support\Facades\Schema::hasTable('whatsapp_logs')
+    && \App\Models\WhatsappLog::where('created_at', '<', now()->subDays(90))->delete())
+    ->dailyAt('02:40')->name('prune-whatsapp-logs');
+
 // Potongan unggahan (web & API) yang tertinggal lebih dari 24 jam.
 Schedule::call(fn () => \App\Services\BackupStorageService::cleanupAllStaleChunks())->hourly()->name('cleanup-stale-chunks');

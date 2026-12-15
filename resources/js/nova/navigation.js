@@ -79,6 +79,7 @@ export function buildNovaGroups(a, { unread = 0, agenda = 0 } = {}) {
                 { label: 'Pengguna', route: 'users.index', match: 'users.*', icon: 'users', show: notAnggota && a.isAdmin.value },
                 { label: 'Log Pengunjung & Audit', route: 'visitor-logs.index', match: 'visitor-logs.*', icon: 'clipboard', show: notAnggota },
                 { label: 'Log Aktivitas', route: 'activity-logs.index', match: 'activity-logs.*', icon: 'activity', show: notAnggota && a.isAdmin.value },
+                { label: 'Log WhatsApp', route: 'whatsapp-logs.index', match: 'whatsapp-logs.*', icon: 'message', show: notAnggota && a.isAdmin.value },
                 { label: 'Backup', route: 'backup.index', match: 'backup.*', icon: 'archive', show: notAnggota && notDanUnit },
                 { label: 'Cek Sistem', route: 'system-check.index', match: 'system-check.*', icon: 'activity', show: notAnggota && a.isAdmin.value },
                 { label: 'Pengaturan', route: 'settings.index', match: 'settings.index', icon: 'settings', show: notAnggota && a.isAdmin.value },
