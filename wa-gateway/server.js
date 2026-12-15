@@ -373,7 +373,8 @@ async function createSession(sessionId, label = '', customFolder = null) {
             keys: makeCacheableSignalKeyStore(state.keys, logger),
         },
         browser: ['SINDEN Desktop', 'Chrome', '128.0.0.0'],
-        syncFullHistory: true,
+        // Riwayat penuh membuat penautan berat (HP: "gagal menyinkronkan") dan permintaan lain kehabisan waktu.
+        syncFullHistory: false,
         connectTimeoutMs: 60000,
         keepAliveIntervalMs: 30000,
         getMessage: async (key) => {
@@ -522,10 +523,8 @@ async function createSession(sessionId, label = '', customFolder = null) {
                     });
                 }
 
-                // Unduh berkas media di latar belakang jika ada
-                if (info.media) {
-                    downloadAndSaveMedia(sessionFolder, msg, sock).catch(() => {});
-                }
+                // Media dari riwayat lama TIDAK diunduh otomatis: ratusan unduhan sekaligus membuat gateway
+                // kewalahan. Media pesan baru tetap diunduh (lihat messages.upsert).
             }
         }
 
