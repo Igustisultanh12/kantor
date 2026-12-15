@@ -16,7 +16,7 @@ const waktu = computed(() => props.skhpp.tinjauan_at
 
 <template>
     <div>
-        <span class="inline-block px-2 py-0.5 rounded-full border text-[9px] font-bold normal-case" :class="tampil.kelas" :title="skhpp.tinjauan_catatan || waktu">{{ tampil.teks }}</span>
+        <span class="inline-block px-2 py-0.5 rounded-full border text-[11px] font-medium normal-case whitespace-nowrap" :class="tampil.kelas" :title="skhpp.tinjauan_catatan || waktu">{{ tampil.teks }}</span>
         <div v-if="rinci && skhpp.tinjauan_status" class="mt-1 text-xs text-slate-600">
             <p v-if="skhpp.tinjauan_catatan" class="whitespace-pre-line normal-case">{{ skhpp.tinjauan_catatan }}</p>
             <p class="text-[11px] text-slate-400">{{ waktu }}</p>

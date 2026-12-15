@@ -226,22 +226,22 @@ const warnaStatus = (item) => item.status === 'foto_diterima'
 
 const masukan = 'w-full text-xs font-semibold px-4 py-2.5 rounded-xl border-slate-200 focus:border-emerald-500 focus:ring-emerald-500';
 const labelKecil = 'block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5';
-const tombolKecil = 'px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition';
+const tombolKecil = 'h-8 px-2.5 rounded-lg text-xs font-medium transition cursor-pointer';
 const adaItem = computed(() => props.items.length > 0);
 </script>
 
 <template>
-    <div class="bg-white p-5 rounded-3xl shadow-xs border border-slate-100 space-y-4">
+    <div class="bg-white p-5 rounded-2xl sm:rounded-3xl shadow-xs border border-[#E2E8F0] space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-                <h2 class="text-sm font-black text-slate-900 uppercase tracking-tight">Foto dari Pemohon</h2>
+                <h2 class="text-base font-bold text-slate-900">Foto dari pemohon</h2>
                 <p class="text-xs text-slate-500">Isi data singkat, tunjukkan QR ke pemohon, lalu foto masuk ke sini tanpa perlu memuat ulang halaman.</p>
             </div>
             <div class="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
-            <button type="button" @click="bukaKunci" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black uppercase tracking-wider rounded-2xl transition">Buka kunci pemohon</button>
-            <button type="button" @click="mulaiBaru" class="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider rounded-2xl transition">
+            <button type="button" @click="bukaKunci" class="inline-flex items-center h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition cursor-pointer">Buka kunci pemohon</button>
+            <button type="button" @click="mulaiBaru" class="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition cursor-pointer">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2m4 0v6m-4 0h4"></path></svg>
-                SKHPP Baru (foto dari pemohon)
+                SKHPP baru (foto dari pemohon)
             </button>
             </div>
         </div>
@@ -250,10 +250,10 @@ const adaItem = computed(() => props.items.length > 0);
             <div v-for="item in items" :key="item.id" class="p-4 rounded-2xl border border-slate-200 space-y-3">
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
-                        <p class="text-sm font-extrabold text-slate-900 truncate">{{ item.nama }}</p>
+                        <p class="text-sm font-semibold text-slate-900 truncate">{{ item.nama }}</p>
                         <p class="text-[11px] text-slate-500 truncate">{{ [item.pengantar_dari, item.pengantar_nomor].filter(Boolean).join(' · ') || 'Data surat belum diisi' }}</p>
                     </div>
-                    <span class="shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-black uppercase" :class="warnaStatus(item)">{{ labelStatus(item) }}</span>
+                    <span class="shrink-0 px-2 py-0.5 rounded-full border text-[11px] font-semibold" :class="warnaStatus(item)">{{ labelStatus(item) }}</span>
                 </div>
                 <p v-if="item.status === 'menunggu_foto'" class="text-[11px] font-semibold" :class="statusWa(item)[1]">{{ statusWa(item)[0] }}</p>
                 <div v-if="item.foto_1_url" class="flex gap-2">
@@ -261,12 +261,12 @@ const adaItem = computed(() => props.items.length > 0);
                     <img v-if="item.foto_2_url" :src="item.foto_2_url" :alt="`${item.label_foto.foto_2} ${item.nama}`" class="w-16 h-20 object-cover rounded-lg border border-slate-200" />
                 </div>
                 <div class="flex flex-wrap gap-1.5">
-                    <button v-if="item.link" type="button" @click="tampilkanQr(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">Tampilkan QR</button>
+                    <button v-if="item.link" type="button" @click="tampilkanQr(item)" :class="tombolKecil" class="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">Tampilkan QR</button>
                     <button v-if="item.status === 'foto_diterima'" type="button" @click="fotoUlang(item)" :class="tombolKecil" class="bg-amber-50 hover:bg-amber-100 text-amber-700">Minta foto ulang</button>
-                    <button v-else type="button" @click="linkBaru(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">Buat link baru</button>
-                    <button v-if="item.status === 'menunggu_foto'" type="button" @click="kirimWa(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">Kirim WA</button>
-                    <button type="button" @click="mulaiUnggah(item)" :class="tombolKecil" class="bg-slate-100 hover:bg-slate-200 text-slate-700">{{ item.status === 'foto_diterima' ? 'Unggah ulang (petugas)' : 'Unggah foto sendiri' }}</button>
-                    <button type="button" @click="lanjutkan(item)" :class="tombolKecil" class="bg-emerald-600 hover:bg-emerald-700 text-white">Lanjutkan ke SKHPP</button>
+                    <button v-else type="button" @click="linkBaru(item)" :class="tombolKecil" class="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">Buat link baru</button>
+                    <button v-if="item.status === 'menunggu_foto'" type="button" @click="kirimWa(item)" :class="tombolKecil" class="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">Kirim WA</button>
+                    <button type="button" @click="mulaiUnggah(item)" :class="tombolKecil" class="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">{{ item.status === 'foto_diterima' ? 'Unggah ulang (petugas)' : 'Unggah foto sendiri' }}</button>
+                    <button type="button" @click="lanjutkan(item)" :class="tombolKecil" class="bg-blue-600 hover:bg-blue-700 text-white">Lanjutkan ke SKHPP</button>
                     <button type="button" @click="batalkan(item)" :class="tombolKecil" class="text-rose-600 hover:bg-rose-50">Batalkan</button>
                 </div>
             </div>

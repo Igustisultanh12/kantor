@@ -302,6 +302,24 @@ const formatDate = (dateStr) => {
         year: 'numeric'
     });
 };
+
+// Gaya sama dengan halaman Pengguna (Users/Index.vue).
+const kartu = 'bg-white rounded-2xl sm:rounded-3xl border border-[#E2E8F0] shadow-xs';
+const btn = 'inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold transition cursor-pointer';
+const label = 'block text-xs font-semibold text-slate-600 mb-1';
+const masukan = 'w-full rounded-xl border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-blue-500';
+const aksi = 'inline-flex items-center justify-center h-8 px-2.5 rounded-lg text-xs whitespace-nowrap transition cursor-pointer';
+const aksiBiasa = `${aksi} border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium`;
+const aksiUtama = `${aksi} bg-blue-600 hover:bg-blue-700 text-white font-semibold`;
+const aksiBahaya = `${aksi} border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold`;
+const ikon = 'w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-700 cursor-pointer';
+
+const statusTtd = (s) => {
+    if (s.status === 'approved') return { teks: s.ttd_mode === 'manual' ? 'Terbit (TTD manual)' : 'Terbit (TTD QR)', kelas: 'bg-emerald-50 text-emerald-700', titik: 'bg-emerald-500' };
+    if (menungguTtdManual(s)) return { teks: 'Menunggu TTD manual', kelas: 'bg-blue-50 text-blue-700', titik: 'bg-blue-500' };
+    if (s.status === 'rejected') return { teks: 'Revisi / ditolak', kelas: 'bg-rose-50 text-rose-700', titik: 'bg-rose-500' };
+    return { teks: 'Menunggu TTD', kelas: 'bg-amber-50 text-amber-700', titik: 'bg-amber-500' };
+};
 </script>
 
 <template>
@@ -310,23 +328,15 @@ const formatDate = (dateStr) => {
     <AuthenticatedLayout>
         <div class="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
             
-            <!-- Header Section -->
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl shadow-xs border border-slate-100">
-                <div class="flex items-center gap-4">
-                    <div class="p-3 bg-emerald-50 text-emerald-600 rounded-2xl">
-                        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
-                        </svg>
-                    </div>
-                    <div>
-                        <h1 class="text-xl font-black text-slate-900 uppercase tracking-tight">Penerbitan SKHPP</h1>
-                        <p class="text-xs text-slate-500 font-medium">Surat Keterangan Hasil Penelitian Personel (Militer & Sipil Mitra) SINDEN</p>
-                    </div>
+            <!-- Header -->
+            <div :class="[kartu, 'p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4']">
+                <div>
+                    <h1 class="font-extrabold text-lg text-slate-900">Penerbitan SKHPP</h1>
+                    <p class="text-xs text-slate-500 mt-0.5">Surat Keterangan Hasil Penelitian Personel untuk militer dan sipil mitra.</p>
                 </div>
-
-                <Link :href="route('skhpp.create')"class="inline-flex items-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider rounded-2xl shadow-lg shadow-emerald-600/20 transition-all active:scale-95">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
-                    <span>Terbitkan SKHPP Baru</span>
+                <Link :href="route('skhpp.create')" :class="[btn, 'bg-blue-600 hover:bg-blue-700 text-white']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+                    Terbitkan SKHPP baru
                 </Link>
             </div>
 
@@ -340,167 +350,127 @@ const formatDate = (dateStr) => {
             <!-- Permintaan pas foto dari pemohon (QR sekali pakai) -->
             <PermintaanFotoPanel :items="permintaanFoto" :agenda-surat="agendaSurat" />
 
-            <!-- Filter & Search Bar -->
-            <div class="bg-white p-5 rounded-3xl shadow-xs border border-slate-100 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                    <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Cari Personel / NIK / Nomor</label>
-                    <input type="text" v-model="search" @keyup.enter="applyFilter" placeholder="Ketik nama / NIK / NRP..."class="w-full text-xs font-semibold px-4 py-2.5 rounded-xl border-slate-200 focus:border-emerald-500 focus:ring-emerald-500" />
-                </div>
-
-                <div>
-                    <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Kategori Personel</label>
-                    <select v-model="kategoriFilter" @change="applyFilter" class="w-full text-xs font-semibold px-4 py-2.5 rounded-xl border-slate-200 focus:border-emerald-500 focus:ring-emerald-500">
-                        <option value="all">Semua Kategori</option>
+            <!-- Filter -->
+            <form :class="[kartu, 'p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4']" @submit.prevent="applyFilter">
+                <label><span :class="label">Cari personel / nomor</span>
+                    <input v-model="search" type="search" placeholder="Nama, NIK, NRP, atau nomor" :class="masukan" />
+                </label>
+                <label><span :class="label">Kategori personel</span>
+                    <select v-model="kategoriFilter" :class="masukan" @change="applyFilter">
+                        <option value="all">Semua kategori</option>
                         <option value="militer">Militer TNI AL</option>
-                        <option value="sipil">Sipil / Mitra Kerja</option>
+                        <option value="sipil">Sipil / mitra kerja</option>
                     </select>
-                </div>
-
-                <div>
-                    <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">Status TTD Komandan</label>
-                    <select v-model="statusFilter" @change="applyFilter" class="w-full text-xs font-semibold px-4 py-2.5 rounded-xl border-slate-200 focus:border-emerald-500 focus:ring-emerald-500">
-                        <option value="all">Semua Status</option>
-                        <option value="pending">Pending TTD Komandan</option>
-                        <option value="approved">Resmi Disetujui (Terbit)</option>
-                        <option value="rejected">Ditolak / Revisi</option>
+                </label>
+                <label><span :class="label">Status TTD Komandan</span>
+                    <select v-model="statusFilter" :class="masukan" @change="applyFilter">
+                        <option value="all">Semua status</option>
+                        <option value="pending">Menunggu TTD</option>
+                        <option value="approved">Terbit</option>
+                        <option value="rejected">Revisi / ditolak</option>
                     </select>
-                </div>
-
+                </label>
                 <div class="flex items-end gap-2">
-                    <button @click="applyFilter" class="flex-1 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold uppercase rounded-xl transition-all"> Filter
-                    </button>
-                    <button @click="resetFilter" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold uppercase rounded-xl transition-all"> Reset
-                    </button>
+                    <button type="submit" :class="[btn, 'flex-1 bg-blue-600 hover:bg-blue-700 text-white']">Cari</button>
+                    <button type="button" :class="[btn, 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50']" @click="resetFilter">Reset</button>
                 </div>
-            </div>
+            </form>
 
-            <!-- Table Container -->
-            <div class="bg-white rounded-3xl shadow-xs border border-slate-100 overflow-hidden">
+            <!-- Tabel -->
+            <div :class="[kartu, 'overflow-hidden']">
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
+                    <table class="w-full text-left border-collapse min-w-[900px]">
                         <thead>
-                            <tr class="bg-slate-50 border-b border-slate-100 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                                <th class="py-4 px-6">No. SKHPP & Tanggal</th>
-                                <th class="py-4 px-6">Identitas Personel Utama</th>
-                                <th class="py-4 px-6">Jenis & Peruntukan</th>
-                                <th class="py-4 px-6">Anggota Pengikut</th>
-                                <th class="py-4 px-6 text-center">Status TTD</th>
-                                <th class="py-4 px-6 text-right">Aksi</th>
+                            <tr class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide bg-slate-50/70 border-b border-slate-100">
+                                <th class="py-3 px-5">Personel</th>
+                                <th class="py-3 px-4">Surat &amp; peruntukan</th>
+                                <th class="py-3 px-4">Status</th>
+                                <th class="py-3 px-5 text-right">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100 text-xs font-medium text-slate-700">
-                            <tr v-for="skhpp in skhpps.data" :key="skhpp.id" class="hover:bg-slate-50/80 transition-colors">
-                                <td class="py-4 px-6">
-                                    <div class="font-bold text-slate-900">
-                                        {{ skhpp.nomor_skhpp || 'Draft (Pending Nomor)' }}
-                                    </div>
-                                    <div class="text-[10px] text-slate-400 mt-0.5"> Diajukan: {{ formatDate(skhpp.submitted_at || skhpp.created_at) }}
-                                    </div>
-                                </td>
-
-                                <td class="py-4 px-6">
-                                    <div class="flex items-center gap-3">
-                                        <img v-if="skhpp.foto_1" :src="fotoSkhppUrl(skhpp, 1)" class="w-10 h-12 object-cover rounded-lg border border-slate-200 shadow-xs" />
-                                        <div>
-                                            <div class="font-bold text-slate-900">{{ skhpp.nama }}</div>
-                                            <div class="text-[10px] text-blue-600 font-semibold uppercase">
-                                                {{ skhpp.pangkat_korps_nrp || ((skhpp.jenis_identitas || 'NIK') + ': ' + (skhpp.nik || '-')) }}
-                                            </div>
-                                            <div class="text-[10px] text-slate-400">{{ skhpp.jabatan_pekerjaan }}</div>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr v-for="skhpp in skhpps.data" :key="skhpp.id" class="align-top hover:bg-slate-50/60 transition-colors">
+                                <!-- Personel -->
+                                <td class="py-4 px-5 min-w-[240px]">
+                                    <div class="flex items-start gap-3">
+                                        <img v-if="skhpp.foto_1" :src="fotoSkhppUrl(skhpp, 1)" :alt="`Pas foto ${skhpp.nama}`" loading="lazy" class="w-10 h-12 shrink-0 object-cover rounded-lg border border-slate-200" />
+                                        <div v-else class="w-10 h-12 shrink-0 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-300" title="Belum ada foto">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-semibold text-slate-900">{{ skhpp.nama }}</p>
+                                            <p class="text-xs text-slate-600 mt-0.5">{{ skhpp.pangkat_korps_nrp || ((skhpp.jenis_identitas || 'NIK') + ' ' + (skhpp.nik || '-')) }}</p>
+                                            <p v-if="skhpp.jabatan_pekerjaan" class="text-xs text-slate-400 mt-0.5 line-clamp-2">{{ skhpp.jabatan_pekerjaan }}</p>
                                         </div>
                                     </div>
                                 </td>
 
-                                <td class="py-4 px-6">
-                                    <span :class="skhpp.is_pernikahan ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'" class="px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider">
-                                        {{ skhpp.is_pernikahan ? 'Pengajuan Nikah' : 'Kedinasan / General' }}
-                                    </span>
-                                    <div class="text-[10px] text-slate-500 mt-1 line-clamp-2 max-w-xs" :title="skhpp.peruntukan">
-                                        {{ skhpp.peruntukan }}
-                                    </div>
+                                <!-- Surat & peruntukan -->
+                                <td class="py-4 px-4 min-w-[210px] max-w-[280px]">
+                                    <p class="text-sm font-semibold" :class="skhpp.nomor_skhpp ? 'text-slate-900' : 'text-slate-400'">{{ skhpp.nomor_skhpp || 'Belum bernomor' }}</p>
+                                    <p class="text-xs text-slate-600 mt-0.5">
+                                        {{ skhpp.is_pernikahan ? 'Pengajuan nikah' : 'Kedinasan / umum' }} · {{ formatDate(skhpp.submitted_at || skhpp.created_at) }}
+                                    </p>
+                                    <p v-if="skhpp.peruntukan" class="text-xs text-slate-400 mt-0.5 line-clamp-2" :title="skhpp.peruntukan">{{ skhpp.peruntukan }}</p>
+                                    <p v-if="skhpp.has_pengikut && skhpp.members?.length" class="text-xs font-medium text-blue-700 mt-0.5">{{ skhpp.members.length }} pengikut (ada lampiran)</p>
                                 </td>
 
-                                <td class="py-4 px-6">
-                                    <span v-if="skhpp.has_pengikut && skhpp.members?.length" class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 text-amber-700 rounded-lg text-[10px] font-bold border border-amber-200/60">
-                                         {{ skhpp.members.length }} Anggota (Ada Lampiran)
+                                <!-- Status -->
+                                <td class="py-4 px-4">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap" :class="statusTtd(skhpp).kelas">
+                                        <span class="w-1.5 h-1.5 rounded-full" :class="statusTtd(skhpp).titik"></span>{{ statusTtd(skhpp).teks }}
                                     </span>
-                                    <span v-else class="text-slate-400 text-[10px]"> Perorangan (Tanpa Pengikut)
-                                    </span>
+                                    <TinjauanPemohon :skhpp="skhpp" class="mt-1.5" />
+                                    <p v-if="skhpp.catatan_revisi" class="text-xs text-rose-600 mt-1.5 max-w-[200px] line-clamp-2" :title="skhpp.catatan_revisi">Revisi: {{ skhpp.catatan_revisi }}</p>
                                 </td>
 
-                                <td class="py-4 px-6 text-center">
-                                    <span v-if="skhpp.status === 'approved'" class="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1"> {{ skhpp.ttd_mode === 'manual' ? 'TERBIT (TTD MANUAL)' : 'TERBIT (TTD QR)' }}
-                                    </span>
-                                    <span v-else-if="menungguTtdManual(skhpp)" class="px-3 py-1 bg-teal-100 text-teal-700 rounded-full text-[9px] font-black uppercase tracking-wider block"> MENUNGGU TTD MANUAL
-                                    </span>
-                                    <span v-else-if="skhpp.status === 'rejected'" class="px-3 py-1 bg-rose-100 text-rose-700 rounded-full text-[9px] font-black uppercase tracking-wider block"> REVISI / DITOLAK
-                                    </span>
-                                    <span v-else class="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-[9px] font-black uppercase tracking-wider"> PENDING TTD
-                                    </span>
-                                    
-                                    <TinjauanPemohon :skhpp="skhpp" class="mt-1" />
-                                    <div v-if="skhpp.catatan_revisi" class="text-[9px] text-rose-600 font-semibold mt-1 italic max-w-xs truncate" :title="skhpp.catatan_revisi"> Revisi: "{{ skhpp.catatan_revisi }}"
-                                    </div>
-                                </td>
-
-                                <td class="py-4 px-6 text-right">
-                                    <div class="flex items-center justify-end gap-2">
-                                        <button v-if="!menungguTtdManual(skhpp)" @click="openAuditTrail(skhpp.nomor_skhpp || skhpp.nama)" class="px-2.5 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-700 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs flex items-center gap-1" title="Jejak Audit & Riwayat Dokumen">
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                            Audit
-                                        </button>
-
-                                        <a :href="route('skhpp.export-pdf', skhpp.id)" target="_blank" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs flex items-center gap-1" title="Unduh PDF DomPDF"> PDF
-                                        </a>
-                                        <a :href="route('skhpp.export-docx', skhpp.id)" class="px-3 py-1.5 bg-sky-50 text-sky-700 hover:bg-sky-600 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs flex items-center gap-1" title="Unduh naskah Word (.docx) yang bisa disunting"> DOCX
-                                        </a>
-
-                                        <Link v-if="!menungguTtdManual(skhpp)" :href="route('skhpp.show', skhpp.id)" class="px-3 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs" title="Pratinjau Dokumen"> Detail
-                                        </Link>
-
-                                        <!-- Tombol Edit & Revisi untuk Operator jika Ditolak/Pending -->
-                                        <Link v-if="skhpp.status === 'rejected' || skhpp.status === 'pending'" :href="route('skhpp.edit', skhpp.id)"class="px-3 py-1.5 bg-amber-50 text-amber-700 hover:bg-amber-500 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs"title="Edit Data & Ajukan Ulang"> Edit Data
-                                        </Link>
-
-                                        <!-- Tombol Khusus Admin untuk Atur Nomor & Ajukan TTE Ulang -->
-                                        <template v-if="isAdmin && !menungguTtdManual(skhpp)">
-                                            <button @click="changeNomorSkhpp(skhpp)"class="px-2.5 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs"title="Atur / Loncati Nomor Urut SKHPP (Khusus Admin)"> Atur Nomor
-                                            </button>
-                                            <button @click="reSubmitTte(skhpp)"class="px-2.5 py-1.5 bg-cyan-50 text-cyan-700 hover:bg-cyan-600 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs flex items-center gap-1"title="Ajukan Ulang TTE ke Komandan (Khusus Admin)"> Ajukan TTE Ulang
-                                            </button>
-                                        </template>
-
-                                        <!-- TTD manual: ajukan → cetak & tanda tangan basah → unggah hasil.
-                                             Selama menunggu TTD manual, baris hanya menampilkan PDF (untuk dicetak), Edit Data, Unggah TTD, dan Tolak. -->
+                                <!-- Aksi. Selama menunggu TTD manual hanya tampil PDF, Word, Edit, Unggah TTD, dan Tolak. -->
+                                <td class="py-4 px-5">
+                                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                        <button v-if="isCommander && skhpp.status !== 'approved' && !menungguTtdManual(skhpp)" type="button" :class="aksiUtama" title="Setujui & TTD QR Komandan" @click="approveSkhpp(skhpp)">TTD Komandan</button>
                                         <template v-if="skhpp.status !== 'approved' && bolehTtdManual(skhpp)">
-                                            <button v-if="!menungguTtdManual(skhpp)" @click="ajukanTtdManual(skhpp)" class="px-2.5 py-1.5 bg-teal-50 text-teal-700 hover:bg-teal-600 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs" title="Cetak, tanda tangan basah Komandan, lalu unggah hasilnya"> Ajukan TTD Manual
+                                            <button v-if="!menungguTtdManual(skhpp)" type="button" :class="aksiBiasa" title="Cetak, tanda tangan basah Komandan, lalu unggah hasilnya" @click="ajukanTtdManual(skhpp)">TTD manual</button>
+                                            <button v-else type="button" :class="aksiUtama" title="Unggah SKHPP yang sudah ditandatangani Komandan" @click="unggahTtdManual(skhpp)">Unggah TTD</button>
+                                        </template>
+                                        <a v-if="skhpp.has_signed_file" :href="route('skhpp.ttd-manual.berkas', skhpp.id)" target="_blank" rel="noopener" :class="aksiBiasa" title="Buka SKHPP bertanda tangan yang diunggah">Berkas TTD</a>
+                                        <a :href="route('skhpp.export-pdf', skhpp.id)" target="_blank" rel="noopener" :class="aksiBiasa" title="Buka PDF">PDF</a>
+                                        <a :href="route('skhpp.export-docx', skhpp.id)" :class="aksiBiasa" title="Unduh naskah Word (.docx) yang bisa disunting">Word</a>
+                                        <template v-if="isAdmin && !menungguTtdManual(skhpp)">
+                                            <button type="button" :class="aksiBiasa" title="Atur / loncati nomor urut SKHPP (khusus Admin)" @click="changeNomorSkhpp(skhpp)">Atur nomor</button>
+                                            <button type="button" :class="aksiBiasa" title="Ajukan ulang TTE ke Komandan (khusus Admin)" @click="reSubmitTte(skhpp)">TTE ulang</button>
+                                        </template>
+                                        <button v-if="isCommander && skhpp.status !== 'approved'" type="button" :class="aksiBahaya" title="Tolak / minta revisi" @click="rejectSkhpp(skhpp)">Tolak</button>
+
+                                        <Link v-if="!menungguTtdManual(skhpp)" :href="route('skhpp.show', skhpp.id)" :class="ikon" title="Detail & pratinjau" :aria-label="`Detail SKHPP ${skhpp.nama}`">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                                        </Link>
+                                        <Link v-if="skhpp.status === 'rejected' || skhpp.status === 'pending'" :href="route('skhpp.edit', skhpp.id)" :class="ikon" title="Edit data" :aria-label="`Edit SKHPP ${skhpp.nama}`">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                        </Link>
+                                        <template v-if="!menungguTtdManual(skhpp)">
+                                            <button type="button" :class="ikon" title="Jejak audit" :aria-label="`Jejak audit SKHPP ${skhpp.nama}`" @click="openAuditTrail(skhpp.nomor_skhpp || skhpp.nama)">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                             </button>
-                                            <button v-else @click="unggahTtdManual(skhpp)" class="px-2.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs" title="Unggah SKHPP yang sudah ditandatangani Komandan"> Unggah TTD
+                                            <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer" title="Hapus SKHPP" :aria-label="`Hapus SKHPP ${skhpp.nama}`" @click="deleteSkhpp(skhpp)">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M4 7h16M10 3h4a1 1 0 011 1v3H9V4a1 1 0 011-1z" /></svg>
                                             </button>
                                         </template>
-                                        <a v-if="skhpp.has_signed_file" :href="route('skhpp.ttd-manual.berkas', skhpp.id)" target="_blank" class="px-2.5 py-1.5 bg-teal-50 text-teal-700 hover:bg-teal-600 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs" title="Buka SKHPP bertanda tangan yang diunggah"> Berkas TTD
-                                        </a>
-
-                                        <template v-if="isCommander && skhpp.status !== 'approved'">
-                                            <button v-if="!menungguTtdManual(skhpp)" @click="approveSkhpp(skhpp)"class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs"title="Setujui & TTD QR Komandan"> TTD Komandan
-                                            </button>
-                                            <button @click="rejectSkhpp(skhpp)"class="px-3 py-1.5 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-xl text-[10px] font-bold uppercase transition-all shadow-xs"title="Tolak Permohonan"> Tolak
-                                            </button>
-                                        </template>
-
-                                        <button v-if="!menungguTtdManual(skhpp)" @click="deleteSkhpp(skhpp)"class="p-1.5 bg-slate-100 text-slate-400 hover:text-rose-600 rounded-xl transition-all"title="Hapus SKHPP">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                        </button>
                                     </div>
                                 </td>
                             </tr>
 
-                            <tr v-if="!skhpps.data || skhpps.data.length === 0">
-                                <td colspan="6" class="py-12 text-center text-slate-400 text-xs font-bold"> Belum ada permohonan penerbitan SKHPP terdaftar.
-                                </td>
+                            <tr v-if="!skhpps.data?.length">
+                                <td colspan="4" class="py-10 text-center text-sm text-slate-500">Belum ada SKHPP yang cocok.</td>
                             </tr>
                         </tbody>
                     </table>
+                </div>
+                <div class="px-5 py-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p class="text-xs text-slate-500">Menampilkan {{ skhpps.from || 0 }}–{{ skhpps.to || 0 }} dari {{ skhpps.total }} SKHPP</p>
+                    <div v-if="skhpps.last_page > 1" class="flex flex-wrap gap-1">
+                        <Link v-for="(link, index) in skhpps.links" :key="index" :href="link.url || '#'" v-html="link.label" preserve-scroll
+                            :class="['min-w-8 px-2.5 py-1.5 rounded-lg text-xs transition', link.active ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100', !link.url ? 'opacity-40 pointer-events-none' : '']" />
+                    </div>
                 </div>
             </div>
         </div>
