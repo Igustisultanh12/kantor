@@ -39,6 +39,7 @@ class Realtime
         'OpenMeeting' => 'meetings', 'OpenMeetingAttendee' => 'meetings',
         'CommunityActivity' => 'activities',
         'PrintJob' => 'print',
+        'PusatDokumen' => 'documents',
         'User' => 'users', 'Personnel' => 'users', 'AccessRequest' => 'users',
         'Setting' => 'settings', 'UcapanConfig' => 'settings', 'OfficeNetwork' => 'settings',
     ];

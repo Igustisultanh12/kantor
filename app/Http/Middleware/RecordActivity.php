@@ -47,7 +47,7 @@ class RecordActivity
         'sub-categories' => 'Kategori Surat', 'skhpp' => 'SKHPP', 'signature' => 'Tanda Tangan Elektronik', 'signatures' => 'Tanda Tangan Elektronik',
         'tte' => 'Tanda Tangan Elektronik', 'stamp' => 'Stempel', 'stamps' => 'Stempel', 'sp-jaga' => 'SP Jaga', 'duty-roster' => 'SP Jaga',
         'attendance' => 'Absensi', 'attendances' => 'Absensi', 'absensi' => 'Absensi', 'live-chat' => 'Chat Dinas', 'chat' => 'Chat Dinas',
-        'pc-backup' => 'Arsip Backup', 'backup' => 'Arsip Backup', 'cash' => 'Kas', 'technical-unit-cash' => 'Kas Unit Teknis',
+        'pusat-dokumen' => 'Pusat Dokumen', 'pc-backup' => 'Arsip Backup', 'backup' => 'Arsip Backup', 'cash' => 'Kas', 'technical-unit-cash' => 'Kas Unit Teknis',
         'technical-cash' => 'Kas Unit Teknis', 'signature-requests' => 'Tanda Tangan Elektronik', 'otoritas-stempel' => 'Stempel',
         'commander-account' => 'Rekening Komandan', 'commander' => 'Rekening Komandan', 'rekening-ibu-beti' => 'Rekening Ibu Beti',
         'ibu-beti' => 'Rekening Ibu Beti', 'mitra' => 'Mitra', 'mitras' => 'Mitra', 'simpan-pinjam' => 'Koperasi', 'koperasi' => 'Koperasi',

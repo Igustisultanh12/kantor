@@ -51,6 +51,7 @@ export function buildNovaGroups(a, { unread = 0, agenda = 0, chatPemohon = 0 } =
                 { label: 'SKHPP', route: 'skhpp.index', match: 'skhpp.*', icon: 'file', show: notAnggota },
                 { label: 'Chat Pemohon', route: 'chat-pemohon.index', match: 'chat-pemohon.*', icon: 'message', show: notAnggota, count: chatPemohon, tone: 'accent' },
                 { label: 'Tracking SC', route: 'sc-submissions.index', match: 'sc-submissions.*', icon: 'pin', show: true },
+                { label: 'Pusat Dokumen', route: 'pusat-dokumen.index', match: 'pusat-dokumen.*', icon: 'folderDown', show: true },
                 { label: a.isAnggotaSintel.value ? 'Jadwal SP Jaga' : 'SP Jaga', route: 'sp-jaga.index', match: 'sp-jaga.*', icon: 'calendar', show: true },
                 { label: 'Rapat Terbuka', route: 'rapat-terbuka.index', match: 'rapat-terbuka.*', icon: 'qr', show: notAnggota },
                 { label: 'Kategori Surat', route: 'categories.index', match: 'categories.*', icon: 'tag', show: notAnggota },

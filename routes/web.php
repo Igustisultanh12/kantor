@@ -292,6 +292,17 @@ Route::middleware('auth')->group(function () {
     Route::post('sc-submissions/{id}/update-stage', [ScSubmissionController::class, 'updateStage'])->name('sc-submissions.update-stage');
     Route::resource('sc-submissions', ScSubmissionController::class)->except(['create', 'edit', 'show']);
 
+    // --- PUSAT DOKUMEN (FORMAT DOKUMEN SIAP UNDUH) ---
+    Route::prefix('/pusat-dokumen')->name('pusat-dokumen.')->controller(\App\Http\Controllers\PusatDokumenController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{dokumen}/unduh', 'unduh')->whereNumber('dokumen')->name('unduh');
+        Route::middleware(['perm:documents.manage', 'throttle:120,1'])->group(function () {
+            Route::post('/', 'store')->name('store');
+            Route::post('/{dokumen}', 'update')->whereNumber('dokumen')->name('update');
+            Route::delete('/{dokumen}', 'destroy')->whereNumber('dokumen')->name('destroy');
+        });
+    });
+
     // Fitur Profil Personel
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::match(['patch', 'post'], '/profile', [ProfileController::class, 'update'])->name('profile.update');

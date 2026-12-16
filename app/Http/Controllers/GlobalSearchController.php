@@ -30,6 +30,7 @@ class GlobalSearchController extends Controller
             $sintelNav = [
                 ['title' => 'Tracking Penerbitan SC', 'description' => 'Monitoring alur berkas dan status penerbitan Security Clearance (SC)', 'url' => route('sc-submissions.index')],
                 ['title' => 'Surat Perintah (SP) Jaga Siaga', 'description' => 'Daftar penugasan dan surat perintah jaga siaga Sintel', 'url' => route('sp-jaga.index')],
+                ['title' => 'Pusat Dokumen', 'description' => 'Unduh format dokumen: soal SC, RH, dan lainnya', 'url' => route('pusat-dokumen.index')],
             ];
 
             if (strlen($query) >= 2) {
@@ -164,6 +165,7 @@ class GlobalSearchController extends Controller
             ['title' => 'Buku Kas Unit Teknis', 'description' => 'Pencatatan debet/kredit kas keuangan unit teknis satuan', 'url' => route('technical-cash.index')],
             ['title' => 'Modul Keuangan Mitra', 'description' => 'Monitoring dan verifikasi arus pembayaran mitra kerja', 'url' => route('mitras.index')],
             ['title' => 'Pangkalan Cadangan PC Backup', 'description' => 'Penyimpanan arsip digital dan backup data kedinasan', 'url' => route('backup.index')],
+            ['title' => 'Pusat Dokumen', 'description' => 'Unduh dan unggah format dokumen: soal SC, RH, dan lainnya', 'url' => route('pusat-dokumen.index')],
         ];
     }
 }

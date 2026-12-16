@@ -219,6 +219,9 @@ class MobileAccess
 
             'categories.view' => $regular,
 
+            // Pusat Dokumen: semua personel mengunduh; mengunggah format kecuali Anggota Sintel.
+            'documents.manage' => $regular,
+
             'users.view' => $admin,
             'users.manage' => $admin,
 

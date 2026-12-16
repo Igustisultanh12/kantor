@@ -26,7 +26,7 @@ class ActivityLog extends Model
     public const IMPORTANT_MODULES = [
         // Arsip & persuratan / dokumen
         'Surat', 'Agenda Surat', 'Kategori Surat', 'SKHPP', 'Tanda Tangan Elektronik', 'Stempel',
-        'SP Jaga', 'Security Clearance', 'Arsip Backup',
+        'SP Jaga', 'Security Clearance', 'Arsip Backup', 'Pusat Dokumen',
         // Keuangan
         'Kas', 'Kas Unit Teknis', 'Rekening Komandan', 'Rekening Ibu Beti', 'Koperasi', 'Mitra',
     ];
