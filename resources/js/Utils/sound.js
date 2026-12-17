@@ -21,6 +21,15 @@ const getAudioContext = () => {
 };
 
 /**
+ * Browser menahan suara sampai pengguna menyentuh halaman: buka izinnya pada klik/ketikan pertama.
+ */
+export const siapkanSuara = () => {
+  const buka = () => { try { getAudioContext(); } catch (err) { /* suara tidak tersedia */ } };
+  window.addEventListener('pointerdown', buka, { once: true });
+  window.addEventListener('keydown', buka, { once: true });
+};
+
+/**
  * Memainkan nada lonceng ganda saat pesan obrolan baru masuk
  */
 export const playNotificationSound = () => {

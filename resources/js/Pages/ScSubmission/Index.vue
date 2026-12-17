@@ -131,7 +131,7 @@ const isSyncingSkhpp = ref(false);
 const syncSkhpp = () => {
     Swal.fire({
         title: 'Konfirmasi Sinkronisasi',
-        text: 'Sinkronkan seluruh dokumen SKHPP yang telah disahkan Komandan Denintel (TTE) ke dalam daftar Pengajuan SC? Berkas yang disinkronkan akan langsung berada pada Tahap 5 (SKHPP Terbit).',
+        text: 'Tambahkan permintaan foto, SKHPP yang sedang diproses, dan SKHPP terbit yang belum ada di Tracking SC? Tahapnya menyesuaikan posisi SKHPP masing-masing.',
         icon: 'question',
         showCancelButton: true,
         confirmButtonColor: '#2563eb',
@@ -146,7 +146,7 @@ const syncSkhpp = () => {
                 onSuccess: () => {
                     Swal.fire({
                         title: 'Sinkronisasi Berhasil',
-                        text: 'Seluruh berkas SKHPP yang telah terbit berhasil disinkronkan.',
+                        text: 'Berkas SKHPP yang belum tercatat sudah ditambahkan ke Tracking SC.',
                         icon: 'success',
                         confirmButtonColor: '#2563eb',
                     });
@@ -716,12 +716,12 @@ const formatDateTime = (dateStr) => {
                             @click="syncSkhpp"
                             :disabled="isSyncingSkhpp"
                             class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                            title="Tarik & sinkronkan data SKHPP yang telah disahkan Komandan Denintel (TTE)"
+                            title="Tambahkan berkas SKHPP yang belum ada di Tracking SC"
                         >
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
-                            <span>{{ isSyncingSkhpp ? 'Menyinkronkan...' : 'Sinkronkan SKHPP Terbit' }}</span>
+                            <span>{{ isSyncingSkhpp ? 'Menyinkronkan...' : 'Sinkronkan SKHPP' }}</span>
                         </button>
 
                         <!-- Tombol Kirim Notifikasi ke Staf Intel -->

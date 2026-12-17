@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\ScSubmission;
 use App\Models\ScSubmissionLog;
-use App\Models\Skhpp;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use App\Services\WhatsappService;
@@ -638,76 +637,13 @@ class ScSubmissionController extends Controller
         return redirect()->back()->with('success', "Lapor! Data pengajuan SC atas nama {$nama} telah berhasil dihapus.");
     }
 
-    /**
-     * Sinkronisasi Seluruh SKHPP yang Telah Disetujui / Terbit ke Sistem Tracking SC
-     */
+    /** Masukkan link foto, SKHPP yang sedang diproses, dan SKHPP terbit yang belum ada di Tracking SC. */
     public function syncFromApprovedSkhpp()
     {
-        $approvedSkhpps = Skhpp::where('status', 'approved')->get();
-        $syncedCount = 0;
+        ScSubmission::ensureSchema();
+        $jumlah = \App\Support\TrackingSc::sinkronkan();
 
-        foreach ($approvedSkhpps as $skhpp) {
-            $exists = ScSubmission::where('skhpp_id', $skhpp->id)->first();
-            if (!$exists) {
-                $identifierType = 'nrp';
-                $identifierNum = null;
-                if (!empty($skhpp->pangkat_korps_nrp)) {
-                    if (preg_match('/(\d{5,18})/', $skhpp->pangkat_korps_nrp, $m)) {
-                        $identifierNum = $m[1];
-                        $identifierType = 'nrp';
-                    }
-                }
-                if (empty($identifierNum) && !empty($skhpp->nik)) {
-                    $identifierNum = $skhpp->nik;
-                    $identifierType = 'nik';
-                }
-                if (empty($identifierNum)) {
-                    $identifierNum = 'NRP-' . $skhpp->id;
-                }
-
-                $trackingCode = 'SC-' . date('Ymd') . '-' . strtoupper(Str::random(5));
-                $kategoriSc = ($skhpp->kategori_personel === 'perusahaan' || str_contains($skhpp->nomor_skhpp ?? '', 'SKHPP-P')) ? 'perusahaan' : 'dinas';
-                $scSub = ScSubmission::create([
-                    'skhpp_id' => $skhpp->id,
-                    'kategori_sc' => $kategoriSc,
-                    'tracking_code' => $trackingCode,
-                    'nama' => $skhpp->nama,
-                    'pangkat_korps' => $skhpp->pangkat_korps_nrp,
-                    'identifier_type' => $identifierType,
-                    'identifier_number' => $identifierNum,
-                    'kesatuan' => $skhpp->alamat ?: 'Kodaeral V',
-                    'jabatan' => $skhpp->jabatan_pekerjaan,
-                    'keperluan' => $skhpp->peruntukan,
-                    'nomor_skhpp' => $skhpp->nomor_skhpp,
-                    'current_stage' => 5, // TAHAP 5: SKHPP TERBIT (Tahap 1, 2, 3, 4 terlewati otomatis)
-                    'status' => 'proses',
-                    'catatan_petugas' => "Hasil sinkronisasi otomatis dari Penerbitan SKHPP No. {$skhpp->nomor_skhpp}. Tahap 1 s/d 4 terlewati.",
-                    'created_by' => Auth::id(),
-                ]);
-
-                $initialLogs = [
-                    ['stage' => 1, 'stage_title' => 'Pengisian RH', 'notes' => 'Pengisian Riwayat Hidup telah diproses terintegrasi pada penerbitan SKHPP.'],
-                    ['stage' => 2, 'stage_title' => 'Pengecekan Kelengkapan Dokumen', 'notes' => 'Pemeriksaan berkas dan kelengkapan dokumen telah diverifikasi oleh operator Denintel.'],
-                    ['stage' => 3, 'stage_title' => 'Proses Cetak SKHPP', 'notes' => 'Proses administrasi dan pencetakan lembar SKHPP selesai.'],
-                    ['stage' => 4, 'stage_title' => 'Menunggu TTD Komandan Denintel', 'notes' => 'Persetujuan dan tanda tangan dinas elektronik (TTE) Komandan Denintel telah disahkan.'],
-                    ['stage' => 5, 'stage_title' => 'SKHPP Terbit', 'notes' => "SKHPP resmi disahkan dan diterbitkan dengan nomor {$skhpp->nomor_skhpp}. Berkas beralih ke Staf Intelijen."],
-                ];
-
-                foreach ($initialLogs as $logItem) {
-                    ScSubmissionLog::create([
-                        'sc_submission_id' => $scSub->id,
-                        'stage' => $logItem['stage'],
-                        'stage_title' => $logItem['stage_title'],
-                        'notes' => $logItem['notes'],
-                        'user_id' => Auth::id(),
-                        'user_name' => Auth::user()->name ?? 'Petugas Kedinasan',
-                    ]);
-                }
-                $syncedCount++;
-            }
-        }
-
-        return redirect()->back()->with('success', "Lapor! Sebanyak {$syncedCount} berkas SKHPP yang telah terbit berhasil disinkronkan ke sistem pelacakan SC.");
+        return redirect()->back()->with('success', "Lapor! {$jumlah} berkas SKHPP berhasil ditambahkan ke Tracking SC.");
     }
 
     /**

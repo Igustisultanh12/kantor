@@ -6,6 +6,7 @@ use App\Models\SkhppPhotoRequest;
 use App\Support\AksesPemohon;
 use App\Support\IdentitasPemohon;
 use App\Support\SkhppFoto;
+use App\Support\TrackingSc;
 use App\Support\UndanganFotoWa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -53,6 +54,7 @@ class SkhppPhotoRequestController extends Controller
 
         $r = SkhppPhotoRequest::create([...$data, 'status' => 'menunggu_foto', 'created_by' => $request->user()->id]);
         $r->issueLink();
+        TrackingSc::linkFotoDibuat($r);
         UndanganFotoWa::kirim($r);
 
         return response()->json($r->fresh()->toPetugasArray());
@@ -95,6 +97,7 @@ class SkhppPhotoRequestController extends Controller
             ])->save();
             $r->issueLink();
         });
+        TrackingSc::fotoDimintaUlang($photoRequest->fresh());
         UndanganFotoWa::kirim($photoRequest->fresh(), ulang: true);
 
         return response()->json($photoRequest->fresh()->toPetugasArray());
@@ -134,6 +137,7 @@ class SkhppPhotoRequestController extends Controller
             $r->forceFill(['status' => 'batal', 'foto_1' => null, 'foto_2' => null])->save();
             $r->consumeLink();
         });
+        TrackingSc::fotoDibatalkan($photoRequest);
 
         return response()->json(['ok' => true]);
     }
@@ -164,6 +168,7 @@ class SkhppPhotoRequestController extends Controller
             'status' => 'foto_diterima',
         ])->save();
         $r->consumeLink();
+        TrackingSc::fotoDiterima($r);
         SkhppFoto::hapus($lama);
     }
 

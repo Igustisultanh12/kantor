@@ -499,10 +499,6 @@ const submitConfirmation = () => {
             if (detailUser.value && selectedUser.value && detailUser.value.id === selectedUser.value.id) {
                 detailUser.value.is_active = !detailUser.value.is_active;
             }
-            if (props.users?.data && selectedUser.value) {
-                const found = props.users.data.find(u => u.id === selectedUser.value.id);
-                if (found) found.is_active = !found.is_active;
-            }
             const Toast = Swal.mixin({
                 toast: true,
                 position: 'top-end',

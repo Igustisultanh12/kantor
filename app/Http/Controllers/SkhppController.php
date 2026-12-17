@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\AppNotification;
 use App\Services\WhatsappService;
 use App\Support\SkhppFoto;
+use App\Support\TrackingSc;
 use App\Support\WaktuTte;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -296,6 +297,8 @@ class SkhppController extends Controller
             }
         }
 
+        TrackingSc::skhppDiajukan($skhpp);
+
         // Dipilih TTD manual di form: nomor langsung dibooking untuk dicetak; tidak masuk antrean TTE Komandan.
         if ($request->ttd_mode === 'manual') {
             $nomor = $this->bookingTtdManual($skhpp, $request);
@@ -494,6 +497,8 @@ class SkhppController extends Controller
             }
         }
 
+        TrackingSc::skhppDiajukan($skhpp);
+
         // Pilihan TTE / TTD manual di form Revisi (permintaan tanpa ttd_mode, mis. dari aplikasi lama, tidak mengubah apa pun).
         if ($request->ttd_mode === 'manual') {
             $nomor = $this->bookingTtdManual($skhpp, $request, $nomorAgendaLama);
@@ -657,73 +662,7 @@ class SkhppController extends Controller
             }
         }
 
-        // SINKRONISASI OTOMATIS KE FITUR TRACKING PENGAJUAN SECURITY CLEARANCE (SC)
-        // Tahap 1 (Pengisian RH), 2 (Pengecekan Dokumen), 3 (Cetak SKHPP), dan 4 (Menunggu TTD) otomatis terlewati!
-        try {
-            $identifierType = 'nrp';
-            $identifierNum = null;
-            if (!empty($skhpp->pangkat_korps_nrp)) {
-                if (preg_match('/(\d{5,18})/', $skhpp->pangkat_korps_nrp, $m)) {
-                    $identifierNum = $m[1];
-                    $identifierType = 'nrp';
-                }
-            }
-            if (empty($identifierNum) && !empty($skhpp->nik)) {
-                $identifierNum = $skhpp->nik;
-                $identifierType = 'nik';
-            }
-            if (empty($identifierNum)) {
-                $identifierNum = 'NRP-' . $skhpp->id;
-            }
-
-            $scSub = \App\Models\ScSubmission::where('skhpp_id', $skhpp->id)->first();
-            if (!$scSub) {
-                $trackingCode = 'SC-' . date('Ymd') . '-' . strtoupper(\Illuminate\Support\Str::random(5));
-                $scSub = \App\Models\ScSubmission::create([
-                    'skhpp_id' => $skhpp->id,
-                    'tracking_code' => $trackingCode,
-                    'nama' => $skhpp->nama,
-                    'pangkat_korps' => $skhpp->pangkat_korps_nrp,
-                    'identifier_type' => $identifierType,
-                    'identifier_number' => $identifierNum,
-                    'kesatuan' => $skhpp->alamat ?: 'Kodaeral V',
-                    'jabatan' => $skhpp->jabatan_pekerjaan,
-                    'keperluan' => $skhpp->peruntukan,
-                    'nomor_skhpp' => $formattedNo,
-                    'current_stage' => 5, // TAHAP 5: SKHPP TERBIT (Tahap 1, 2, 3, 4 terlewati otomatis)
-                    'status' => 'proses',
-                    'catatan_petugas' => "SKHPP resmi diterbitkan oleh Komandan Denintel (TTE) No. {$formattedNo}. Tahap 1 s/d 4 otomatis terlewati.",
-                    'created_by' => $user->id,
-                ]);
-
-                $initialLogs = [
-                    ['stage' => 1, 'stage_title' => 'Pengisian RH', 'notes' => 'Pengisian Riwayat Hidup telah diproses terintegrasi pada penerbitan SKHPP.'],
-                    ['stage' => 2, 'stage_title' => 'Pengecekan Kelengkapan Dokumen', 'notes' => 'Pemeriksaan berkas dan kelengkapan dokumen telah diverifikasi oleh operator Denintel.'],
-                    ['stage' => 3, 'stage_title' => 'Proses Cetak SKHPP', 'notes' => 'Proses administrasi dan pencetakan lembar SKHPP selesai.'],
-                    ['stage' => 4, 'stage_title' => 'Menunggu TTD Komandan Denintel', 'notes' => 'Persetujuan dan tanda tangan dinas elektronik (TTE) Komandan Denintel telah disahkan.'],
-                    ['stage' => 5, 'stage_title' => 'SKHPP Terbit', 'notes' => "SKHPP resmi disahkan dan diterbitkan dengan nomor {$formattedNo}. Berkas beralih ke Staf Intelijen."],
-                ];
-
-                foreach ($initialLogs as $logItem) {
-                    \App\Models\ScSubmissionLog::create([
-                        'sc_submission_id' => $scSub->id,
-                        'stage' => $logItem['stage'],
-                        'stage_title' => $logItem['stage_title'],
-                        'notes' => $logItem['notes'],
-                        'user_id' => $user->id,
-                        'user_name' => $user->name ?? 'Komandan Denintel',
-                    ]);
-                }
-            } else {
-                $scSub->update([
-                    'nomor_skhpp' => $formattedNo,
-                    'current_stage' => max(5, $scSub->current_stage),
-                    'catatan_petugas' => "Pembaruan nomor SKHPP: {$formattedNo} oleh Komandan Denintel.",
-                ]);
-            }
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::warning("Gagal auto-sync SKHPP ke ScSubmission: " . $e->getMessage());
-        }
+        TrackingSc::skhppTerbit($skhpp, $formattedNo);
 
         // Kirim Notifikasi Sistem In-App Bell & WA ke Operator / Pengaju
         try {
@@ -1063,6 +1002,7 @@ class SkhppController extends Controller
             'status' => 'rejected',
             'catatan_revisi' => $request->catatan_revisi
         ]);
+        TrackingSc::skhppDirevisi($skhpp);
 
         // Kirim Notifikasi Sistem In-App Bell & WA ke Operator / Pengaju
         try {
@@ -1227,6 +1167,7 @@ class SkhppController extends Controller
         $this->lepasNomorAgenda($skhpp->nomor_skhpp);
 
         $skhpp->delete();
+        TrackingSc::skhppDihapus((int) $id);
 
         return back()->with('success', 'Data SKHPP dan status validasi legalitas berhasil dihapus/dicabut.');
     }
@@ -1350,6 +1291,7 @@ class SkhppController extends Controller
             'submitted_at' => now(),
         ]);
         $this->bookingTte($skhpp, request(), $skhpp->nomor_skhpp); // tetap tercatat di Agenda Surat selama menunggu
+        TrackingSc::skhppDiajukan($skhpp);
 
         // Kirim Notifikasi Sistem In-App Bell & WA ke Komandan
         try {

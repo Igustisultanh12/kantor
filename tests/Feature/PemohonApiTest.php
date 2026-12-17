@@ -467,6 +467,31 @@ class PemohonApiTest extends TestCase
         $this->assertDatabaseHas('app_notifications', ['title' => 'Chat pemohon', 'user_id' => $petugas->id]);
     }
 
+    public function test_latest_applicant_message_is_reported_for_sound(): void
+    {
+        $petugas = $this->makeUser(['role' => 'staf']);
+        $this->actingAs($petugas)->getJson('/chat-pemohon/terbaru')->assertOk()->assertExactJson(['id' => 0, 'chat' => null, 'nama' => null]);
+
+        $token = $this->api()->postJson('/api/v1/pemohon/chat', ['isi' => 'ISI PESAN', 'nama' => 'Tamu Uji'])->assertOk()->json('data.token');
+        $c = ChatPemohon::firstOrFail();
+        $this->flushHeaders();
+        $r = $this->actingAs($petugas)->getJson('/chat-pemohon/terbaru')->assertOk()->assertJsonPath('chat', $c->id)->assertJsonPath('nama', 'Tamu Uji');
+        $this->assertStringNotContainsString('ISI PESAN', $r->getContent());
+        $pertama = $r->json('id');
+
+        // Balasan petugas tidak berbunyi; tiap pesan pemohon berikutnya berbunyi lagi. Mengecek tidak menandai sudah dibaca.
+        $this->postJson("/chat-pemohon/{$c->id}/balas", ['isi' => 'Baik'])->assertOk();
+        $this->getJson('/chat-pemohon/terbaru')->assertJsonPath('id', $pertama);
+        $this->api(null, ['X-Pemohon-Chat' => $token])->postJson('/api/v1/pemohon/chat', ['isi' => 'Lagi'])->assertOk();
+        $this->flushHeaders();
+        $this->assertGreaterThan($pertama, $this->getJson('/chat-pemohon/terbaru')->json('id'));
+        $this->assertSame(1, $c->fresh()->belum_dibaca);
+
+        $sintel = $this->makeUser();
+        $sintel->forceFill(['role' => 'anggotasintel']);
+        $this->actingAs($sintel)->getJson('/chat-pemohon/terbaru')->assertForbidden();
+    }
+
     public function test_verified_chat_belongs_to_one_identity(): void
     {
         $url = '/api/v1/pemohon/chat';

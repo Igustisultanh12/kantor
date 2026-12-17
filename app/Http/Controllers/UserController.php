@@ -493,7 +493,7 @@ class UserController extends Controller
             'ip_address'       => request()->ip(),
         ]);
 
-        if ($request->wantsJson() || $request->ajax()) {
+        if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'token' => $token,
@@ -547,7 +547,7 @@ class UserController extends Controller
             'ip_address'       => $request->ip(),
         ]);
 
-        if ($request->wantsJson() || $request->ajax()) {
+        if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'is_active' => $user->is_active,
@@ -595,7 +595,7 @@ class UserController extends Controller
             'ip_address'       => $request->ip(),
         ]);
 
-        if ($request->wantsJson() || $request->ajax()) {
+        if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'message' => "Password untuk {$user->name} berhasil diperbarui."
@@ -799,7 +799,7 @@ class UserController extends Controller
 
         \App\Support\MfaNotifier::changed($user, (bool) $newStatus, auth()->user(), request()->ip());
 
-        if (request()->wantsJson() || request()->ajax()) {
+        if (request()->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'mfa_enabled' => $newStatus,

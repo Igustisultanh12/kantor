@@ -14,6 +14,7 @@ class ScSubmission extends Model
     protected $casts = [
         'current_stage' => 'integer',
         'is_taken' => 'boolean',
+        'otomatis' => 'boolean',
         'taken_at' => 'datetime',
         'tanggal_sc' => 'date',
         'tanggal_lahir' => 'date:Y-m-d',
@@ -59,20 +60,20 @@ class ScSubmission extends Model
         ],
         2 => [
             'id' => 2,
-            'title' => 'Pengecekan Kelengkapan Dokumen',
-            'desc' => 'Pemeriksaan berkas administrasi dan kelengkapan lampiran oleh petugas Denintel.',
+            'title' => 'Validasi Denintel',
+            'desc' => 'Petugas Denintel memeriksa berkas dan menunggu pas foto dari pemohon.',
             'category' => 'Denintel',
         ],
         3 => [
             'id' => 3,
-            'title' => 'Proses Cetak SKHPP',
-            'desc' => 'Pencetakan lembar naskah resmi SKHPP untuk penandatanganan kedinasan.',
+            'title' => 'Proses Penerbitan SKHPP',
+            'desc' => 'Pas foto sudah diterima dan naskah SKHPP sedang disusun petugas Denintel.',
             'category' => 'Denintel',
         ],
         4 => [
             'id' => 4,
-            'title' => 'Menunggu TTD Komandan Denintel',
-            'desc' => 'Pengajuan berkas untuk diteliti dan ditandatangani oleh Komandan Detasemen Intelijen.',
+            'title' => 'Menunggu TTD / TTE Komandan Denintel',
+            'desc' => 'Naskah SKHPP sudah jadi dan menunggu tanda tangan Komandan Detasemen Intelijen.',
             'category' => 'Denintel',
         ],
         5 => [
@@ -359,6 +360,8 @@ class ScSubmission extends Model
                     $table->date('tanggal_sc')->nullable()->index();
                     $table->string('taken_by')->nullable();
                     $table->unsignedBigInteger('skhpp_id')->nullable();
+                    $table->unsignedBigInteger('skhpp_photo_request_id')->nullable()->index();
+                    $table->boolean('otomatis')->nullable()->default(false);
                     $table->string('nomor_surat_rh')->nullable();
                     $table->string('nomor_skhpp')->nullable();
                     $table->string('file_skhpp')->nullable();

@@ -9,6 +9,7 @@ import NovaShell from '@/Layouts/NovaShell.vue';
 import { isNovaOn } from '@/nova/flag';
 import { reportDevice } from '@/Utils/deviceReport';
 import { startRealtime } from '@/Utils/realtime';
+import { mulaiSuaraChatPemohon } from '@/Utils/chatPemohonSuara';
 import LoginWelcome from '@/Components/LoginWelcome.vue';
 import RouteLoader from '@/Components/RouteLoader.vue';
 
@@ -20,6 +21,7 @@ onMounted(() => {
     reportDevice();
     // Data halaman ikut berubah otomatis saat ada perubahan di server (Laravel Reverb).
     startRealtime(page);
+    mulaiSuaraChatPemohon(page);
 });
 </script>
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ChatPemohon;
+use App\Models\ChatPemohonPesan;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -35,6 +36,16 @@ class ChatPemohonController extends Controller
                 'pesan' => $c->isiPercakapan()->map(fn ($p) => ['id' => $p->id, 'petugas' => $p->user_id ? ($p->petugas?->name ?? 'Petugas') : null, 'isi' => $p->isi, 'waktu' => $p->created_at?->toIso8601String()]),
             ] : null,
         ]);
+    }
+
+    /** Pesan pemohon paling baru, untuk suara notifikasi. Isi pesan tidak dikirim dan status baca tidak berubah. */
+    public function terbaru(Request $request): JsonResponse
+    {
+        $this->cekPetugas($request);
+        $id = ChatPemohonPesan::whereNull('user_id')->max('id');
+        $c = $id ? ChatPemohon::find(ChatPemohonPesan::whereKey($id)->value('chat_pemohon_id')) : null;
+
+        return response()->json(['id' => (int) $id, 'chat' => $c?->id, 'nama' => $c?->nama]);
     }
 
     public function balas(Request $request, ChatPemohon $chat): JsonResponse

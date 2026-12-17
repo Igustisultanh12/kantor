@@ -619,6 +619,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('/chat-pemohon')->name('chat-pemohon.')->controller(\App\Http\Controllers\ChatPemohonController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/data', 'data')->name('data');
+        Route::get('/terbaru', 'terbaru')->name('terbaru');
         Route::post('/{chat}/balas', 'balas')->whereNumber('chat')->name('balas');
         Route::post('/{chat}/status', 'status')->whereNumber('chat')->name('status');
     });

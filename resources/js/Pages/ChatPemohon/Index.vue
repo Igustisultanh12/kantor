@@ -2,6 +2,7 @@
 // Petugas membalas live chat pemohon dari ADMINTEL. Data diambil sendiri (bukan lewat muat ulang Inertia) supaya
 // pesan baru tetap masuk saat petugas sedang mengetik.
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { aturSuara, suaraAktif } from '@/Utils/chatPemohonSuara';
 import { ask, notify } from '@/Utils/dialog';
 import { Head, Link } from '@inertiajs/vue3';
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -16,6 +17,8 @@ const chat = ref(null);
 const isi = ref('');
 const mengirim = ref(false);
 const kotak = ref(null);
+const suara = ref(suaraAktif());
+const gantiSuara = () => { suara.value = !suara.value; aturSuara(suara.value); };
 
 const keBawah = () => nextTick(() => { if (kotak.value) kotak.value.scrollTop = kotak.value.scrollHeight; });
 
@@ -92,7 +95,10 @@ const btn = 'inline-flex items-center justify-center h-10 px-4 rounded-xl text-s
     <AuthenticatedLayout>
         <div class="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
             <div class="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-[#E2E8F0] shadow-xs">
-                <h1 class="font-extrabold text-lg text-slate-900">Chat Pemohon</h1>
+                <div class="flex items-center justify-between gap-3">
+                    <h1 class="font-extrabold text-lg text-slate-900">Chat Pemohon</h1>
+                    <button type="button" class="shrink-0 h-9 px-3 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer" :aria-pressed="suara" @click="gantiSuara">{{ suara ? 'Suara: nyala' : 'Suara: mati' }}</button>
+                </div>
                 <p class="text-xs text-slate-500 mt-0.5">Pesan dari pemohon di ADMINTEL. Nama Anda tidak terlihat oleh pemohon. Percakapan yang tidak aktif 90 hari dihapus otomatis.</p>
             </div>
 
