@@ -261,7 +261,7 @@ identitas dan tanggal lahir yang cocok. Berikan **hanya** hak ini kepada ADMINTE
 | `POST /pemohon/keluar` | Cabut token |
 | `GET /pemohon/ringkasan` | Nama dan status tiap layanan |
 | `GET /pemohon/sc` · `GET /pemohon/sc/{id}/pratinjau` | Pengajuan SC · PDF ber-watermark |
-| `GET /pemohon/foto` · `POST /pemohon/foto/{id}` | Permintaan foto beserta `izin` · unggah `foto_1`/`foto_2` dengan header `X-Pemohon-Izin` (24 jam) |
+| `GET /pemohon/foto` · `POST /pemohon/foto/{id}` | Permintaan foto beserta `izin` · unggah `foto_1`/`foto_2` dengan header `X-Pemohon-Izin` (24 jam). `oleh` = `pemohon`/`petugas` bila foto sudah ada; `id` kosong bila fotonya hanya ada di SKHPP |
 | `GET /pemohon/skhpp` · `POST /pemohon/skhpp/{id}/tinjauan` | Data untuk diperiksa · `{ "versi", "hasil": "benar"\|"koreksi", "koreksi": [{ "kunci", "isi" }] }` |
 | `GET /pemohon/chat` · `POST /pemohon/chat` | Live chat · `{ "isi", "nama", "no_wa" }`. Pemohon yang sudah masuk memakai `X-Pemohon-Akses`; tamu wajib mengisi `nama` dan menerima `data.token` untuk header `X-Pemohon-Chat` |
 

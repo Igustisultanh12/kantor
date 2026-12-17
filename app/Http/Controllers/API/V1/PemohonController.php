@@ -59,7 +59,7 @@ class PemohonController extends Controller
         return match ($hasil['status']) {
             'ok' => $this->data(['token' => $hasil['token'], 'berlaku_detik' => AksesPemohon::MASA_DIAM_DETIK]),
             'terkunci' => ApiClientAuth::error(429, 'terkunci', 'Terlalu banyak percobaan.', ['tunggu' => $hasil['tunggu']])->header('Retry-After', (string) $hasil['tunggu']),
-            'terkirim' => ApiClientAuth::error(410, 'sudah_terkirim', 'Foto sudah diterima.'),
+            'terkirim' => ApiClientAuth::error(410, 'sudah_terkirim', 'Foto sudah diterima.', ['oleh' => $hasil['oleh']]),
             'tidak_berlaku' => ApiClientAuth::error(410, 'link_tidak_berlaku', 'Link sudah tidak berlaku.'),
             default => ApiClientAuth::error(404, 'belum_terinput', 'Data belum terinput.'),
         };
@@ -78,7 +78,7 @@ class PemohonController extends Controller
         $a = $this->akses($request);
         $foto = $a->foto();
         if ($a->dariLinkQr()) {
-            return $this->data(['nama' => $foto->first()?->nama, 'dari_qr' => true, 'sc' => null, 'skhpp' => null, 'foto' => $this->ringkasanFoto($foto)]);
+            return $this->data(['nama' => $foto->first()?->nama, 'dari_qr' => true, 'sc' => null, 'skhpp' => null, 'foto' => $this->ringkasanFoto($a, $foto)]);
         }
         $sc = $a->sc()->latest('id')->first();
         $skhpp = $a->skhpp()->latest('id')->first();
@@ -88,16 +88,20 @@ class PemohonController extends Controller
             'dari_qr' => false,
             'sc' => $sc ? ['tahap' => (int) $sc->current_stage, 'judul' => $sc->stage_title, 'status' => $sc->status] : null,
             'skhpp' => $skhpp ? ['status' => $skhpp->status, 'tinjauan' => $skhpp->tinjauan_status] : null,
-            'foto' => $this->ringkasanFoto($foto),
+            'foto' => $this->ringkasanFoto($a, $foto),
         ]);
     }
 
-    private function ringkasanFoto($foto): ?array
+    /** "oleh" = pengunggah foto terbaru yang sudah masuk: pemohon atau petugas. */
+    private function ringkasanFoto(AksesPemohon $a, $foto): ?array
     {
         if ($foto->isEmpty()) {
-            return null;
+            $ada = $a->fotoDiSkhpp();
+            return $ada ? ['menunggu' => 0, 'diterima' => 1, 'oleh' => $ada['oleh']] : null;
         }
-        return ['menunggu' => $foto->where('status', 'menunggu_foto')->count(), 'diterima' => $foto->where('status', 'foto_diterima')->count()];
+        $diterima = $foto->where('status', '!=', 'menunggu_foto');
+
+        return ['menunggu' => $foto->count() - $diterima->count(), 'diterima' => $diterima->count(), 'oleh' => $diterima->first()?->pengunggah()];
     }
 
     // ---------------------------------------------------------------- Tracking SC
@@ -150,10 +154,17 @@ class PemohonController extends Controller
 
     public function foto(Request $request): JsonResponse
     {
-        return $this->data($this->akses($request)->foto()->map(fn (SkhppPhotoRequest $r) => [
+        $a = $this->akses($request);
+        $foto = $a->foto();
+        if ($foto->isEmpty() && $ada = $a->fotoDiSkhpp()) {
+            return $this->data([['id' => null, 'nama' => $ada['skhpp']->nama, 'status' => 'foto_diterima', 'oleh' => $ada['oleh'], 'label' => [], 'izin' => null]]);
+        }
+
+        return $this->data($foto->map(fn (SkhppPhotoRequest $r) => [
             'id' => $r->id,
             'nama' => $r->nama,
-            'status' => $r->status,
+            'status' => $r->status === 'menunggu_foto' ? 'menunggu_foto' : 'foto_diterima',
+            'oleh' => $r->status === 'menunggu_foto' ? null : $r->pengunggah(),
             'label' => array_values(array_filter($r->labelFoto())),
             'izin' => $r->status === 'menunggu_foto' ? AksesPemohon::izinUnggah($r) : null,
         ])->values());

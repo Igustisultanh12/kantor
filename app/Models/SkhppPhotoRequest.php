@@ -95,6 +95,12 @@ class SkhppPhotoRequest extends Model
         $this->forceFill(['token' => null, 'expires_at' => null])->save();
     }
 
+    /** Siapa yang mengunggah foto. Foto yang ditambahkan petugas di formulir SKHPP tidak mengisi uploaded_via. */
+    public function pengunggah(): string
+    {
+        return $this->uploaded_via === 'pemohon' ? 'pemohon' : 'petugas';
+    }
+
     /** @return array{foto_1: string, foto_2: ?string} */
     public function labelFoto(): array
     {

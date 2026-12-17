@@ -66,7 +66,7 @@ class AksesPemohon
         return ['status' => 'ok', 'token' => $akses->terbitkan()];
     }
 
-    /** Akses dari token QR/link. @return array{status: 'ok', token: string}|array{status: 'terkirim'|'tidak_berlaku'}|array{status: 'terkunci', tunggu: int} */
+    /** Akses dari token QR/link. @return array{status: 'ok', token: string}|array{status: 'terkirim', oleh: string}|array{status: 'tidak_berlaku'}|array{status: 'terkunci', tunggu: int} */
     public static function dariQr(int $klienId, string $tokenQr, ?string $ip): array
     {
         if ($tunggu = self::tungguIp($ip)) {
@@ -76,8 +76,8 @@ class AksesPemohon
         if ($r?->linkTerbuka()) {
             return ['status' => 'ok', 'token' => (new self($klienId, [], null, $r->id, now()->timestamp))->terbitkan()];
         }
-        if ($r && $r->uploaded_via === 'pemohon' && in_array($r->status, ['foto_diterima', 'selesai'], true)) {
-            return ['status' => 'terkirim'];
+        if ($r && in_array($r->status, ['foto_diterima', 'selesai'], true)) {
+            return ['status' => 'terkirim', 'oleh' => $r->pengunggah()];
         }
         if (!$r) {
             RateLimiter::hit(self::kunciIp($ip), self::BATAS_IP[1]);
@@ -218,15 +218,28 @@ class AksesPemohon
                 ->orWhere(fn ($q2) => $q2->whereNull('tanggal_lahir')->whereHas('skhpp', fn ($s) => $s->whereDate('tanggal_lahir', $lahir))));
     }
 
-    /** Permintaan foto yang masih terbuka. Tanggal lahirnya terenkripsi, jadi dicocokkan di sini. @return Collection<int, SkhppPhotoRequest> */
+    /** Permintaan foto yang masih terbuka (lewat QR: juga yang baru saja selesai). Tanggal lahirnya terenkripsi, jadi dicocokkan di sini. @return Collection<int, SkhppPhotoRequest> */
     public function foto(): Collection
     {
         if ($this->dariLinkQr()) {
-            return SkhppPhotoRequest::whereKey($this->fotoId)->whereIn('status', SkhppPhotoRequest::STATUS_TERBUKA)->get();
+            return SkhppPhotoRequest::whereKey($this->fotoId)->whereIn('status', [...SkhppPhotoRequest::STATUS_TERBUKA, 'selesai'])->get();
         }
 
         return SkhppPhotoRequest::whereIn('identitas_hash', $this->hash)->whereIn('status', SkhppPhotoRequest::STATUS_TERBUKA)->latest('id')->get()
             ->filter(fn ($r) => $r->tanggal_lahir !== null && hash_equals((string) $r->tanggal_lahir, (string) $this->tanggalLahir))->values();
+    }
+
+    /** Tidak ada permintaan foto terbuka, tetapi fotonya sudah ada di SKHPP. @return ?array{skhpp: Skhpp, oleh: string} */
+    public function fotoDiSkhpp(): ?array
+    {
+        $s = $this->dariLinkQr() ? null : $this->skhpp()->whereNotNull('foto_1')->latest('id')->first();
+        if (!$s) {
+            return null;
+        }
+        // Foto pemohon yang kemudian diganti petugas di formulir berbeda berkasnya.
+        $r = SkhppPhotoRequest::where('skhpp_id', $s->id)->where('foto_1', $s->foto_1)->latest('id')->first();
+
+        return ['skhpp' => $s, 'oleh' => $r?->pengunggah() ?? 'petugas'];
     }
 
     // ---------------------------------------------------------------- izin unggah

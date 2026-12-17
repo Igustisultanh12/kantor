@@ -339,6 +339,44 @@ class PemohonApiTest extends TestCase
         $this->api()->postJson('/api/v1/pemohon/qr', ['token' => $lama])->assertStatus(410)->assertJsonPath('code', 'link_tidak_berlaku');
     }
 
+    public function test_photo_uploaded_by_officer_is_reported_as_such(): void
+    {
+        $r = $this->foto();
+        $qr = $r->token;
+        $sesiQr = $this->api()->postJson('/api/v1/pemohon/qr', ['token' => $qr])->assertOk()->json('data.token');
+        $t = $this->token();
+        $cek = function (string $oleh) use (&$t) {
+            $this->api($t)->getJson('/api/v1/pemohon/ringkasan')->assertOk()->assertJsonPath('data.foto', ['menunggu' => 0, 'diterima' => 1, 'oleh' => $oleh]);
+            $this->api($t)->getJson('/api/v1/pemohon/foto')->assertOk()->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.status', 'foto_diterima')->assertJsonPath('data.0.oleh', $oleh)->assertJsonPath('data.0.izin', null);
+        };
+        $this->api($t)->getJson('/api/v1/pemohon/foto')->assertJsonPath('data.0.oleh', null);
+
+        $r->forceFill(['foto_1' => 'skhpp_photos/a.jpg', 'uploaded_via' => 'petugas', 'status' => 'foto_diterima'])->save();
+        $r->consumeLink();
+        $cek('petugas');
+        $this->api()->postJson('/api/v1/pemohon/qr', ['token' => $qr])->assertStatus(410)->assertJsonPath('code', 'sudah_terkirim')->assertJsonPath('oleh', 'petugas');
+
+        // Setelah SKHPP dibuat, foto tetap terlihat sudah ada; halaman QR yang masih terbuka juga.
+        $s = $this->skhpp(['foto_1' => 'skhpp_photos/a.jpg']);
+        $r->forceFill(['status' => 'selesai', 'skhpp_id' => $s->id])->save();
+        $cek('petugas');
+        $this->api($sesiQr)->getJson('/api/v1/pemohon/foto')->assertJsonPath('data.0.status', 'foto_diterima')->assertJsonPath('data.0.oleh', 'petugas');
+
+        $r->forceFill(['uploaded_via' => 'pemohon'])->save();
+        $cek('pemohon');
+        $s->update(['foto_1' => 'skhpp_photos/ganti.jpg']); // diganti petugas
+        $cek('petugas');
+    }
+
+    public function test_skhpp_made_without_photo_request_counts_as_officer_upload(): void
+    {
+        $this->skhpp();
+        $t = $this->token();
+        $this->api($t)->getJson('/api/v1/pemohon/ringkasan')->assertJsonPath('data.foto.oleh', 'petugas');
+        $this->api($t)->getJson('/api/v1/pemohon/foto')->assertJsonPath('data.0.id', null)->assertJsonPath('data.0.oleh', 'petugas');
+    }
+
     // ---------------------------------------------------------------- review
 
     public function test_review_ok_then_reset_when_staff_edits(): void
