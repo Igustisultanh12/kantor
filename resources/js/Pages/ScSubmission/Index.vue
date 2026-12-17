@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import Swal from 'sweetalert2';
+import { fotoSkhppUrl } from '@/Utils/skhppFoto';
 
 const props = defineProps({
     submissions: Object,
@@ -36,11 +37,6 @@ const handleFilter = () => {
         preserveState: true,
         preserveScroll: true,
     });
-};
-
-const setKategoriTab = (kat) => {
-    selectedKategori.value = kat;
-    handleFilter();
 };
 
 const resetFilter = () => {
@@ -644,576 +640,221 @@ const formatDateTime = (dateStr) => {
         minute: '2-digit'
     }) + ' WIB';
 };
+
+// Gaya sama dengan halaman SKHPP (Skhpp/Index.vue) dan Pengguna.
+const kartu = 'bg-white rounded-2xl sm:rounded-3xl border border-[#E2E8F0] shadow-xs';
+const btn = 'inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-sm font-semibold transition cursor-pointer';
+const label = 'block text-xs font-semibold text-slate-600 mb-1';
+const masukan = 'w-full rounded-xl border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-blue-500';
+const aksi = 'inline-flex items-center justify-center h-8 px-2.5 rounded-lg text-xs whitespace-nowrap transition cursor-pointer';
+const aksiBiasa = `${aksi} border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium`;
+const aksiUtama = `${aksi} bg-blue-600 hover:bg-blue-700 text-white font-semibold`;
+const ikon = 'w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-700 cursor-pointer';
+
+const ringkasan = computed(() => {
+    const s = props.stats || {};
+    return [
+        { label: 'Total berkas', nilai: s.total }, { label: 'Sedang berjalan', nilai: s.in_progress },
+        { label: 'Di Denintel', nilai: s.at_denintel }, { label: 'Di Sintel', nilai: s.at_sintel }, { label: 'SC terbit', nilai: s.completed },
+        { label: 'Sudah diambil', nilai: s.sudah_diambil }, { label: 'Belum diambil', nilai: s.belum_diambil },
+    ];
+});
+
+// Pangkat dari SKHPP sudah memuat NRP/NIP-nya; jangan ditulis dua kali.
+const identitas = (s) => {
+    const nomor = `${(s.identifier_type || 'nrp').toUpperCase()} ${s.identifier_number || '-'}`;
+    if (!s.pangkat_korps) return nomor;
+    return s.pangkat_korps.includes(s.identifier_number) ? s.pangkat_korps : `${s.pangkat_korps} ${nomor}`;
+};
+
+const statusSc = (s) => {
+    if (s.status === 'ditolak') return { teks: 'Ditolak', kelas: 'bg-rose-50 text-rose-700', titik: 'bg-rose-500' };
+    if (s.status === 'selesai' || s.current_stage === 10) return { teks: 'SC terbit', kelas: 'bg-emerald-50 text-emerald-700', titik: 'bg-emerald-500' };
+    if (s.status === 'perbaikan') return { teks: 'Perlu perbaikan', kelas: 'bg-amber-50 text-amber-700', titik: 'bg-amber-500' };
+    return { teks: s.current_stage > 5 ? 'Proses di Sintel' : 'Proses di Denintel', kelas: 'bg-blue-50 text-blue-700', titik: 'bg-blue-500' };
+};
+
+const dokumenSkhpp = (s) => {
+    if (s.skhpp?.status === 'approved') return { ada: true, teks: s.skhpp.ttd_mode === 'manual' ? 'SKHPP terbit (TTD manual)' : 'SKHPP terbit (TTD QR)' };
+    if (s.skhpp) return { ada: true, teks: s.skhpp.status === 'rejected' ? 'SKHPP sedang direvisi' : 'SKHPP menunggu TTD' };
+    return s.file_skhpp_url ? { ada: true, teks: 'SKHPP TTD basah' } : { ada: false, teks: 'SKHPP belum ada' };
+};
 </script>
 
 <template>
-    <Head title="Manajemen Pengajuan Security Clearance (SC) - SINDEN" />
+    <Head title="Tracking SC - SINDEN" />
 
     <AuthenticatedLayout>
-        <div class="space-y-5 font-sans">
-            
-            <!-- Hero Header Banner -->
-            <div class="bg-white p-5 sm:p-6 rounded-3xl border border-[#E2E8F0] shadow-xs space-y-4">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div class="space-y-1">
-                        <div class="flex items-center gap-2">
-                            <span class="px-2.5 py-0.5 bg-blue-50 text-blue-600 font-extrabold text-[10px] uppercase rounded-full tracking-wider border border-blue-100">Layanan Dokumen Intelijen</span>
-                            <span class="text-slate-400 text-xs font-semibold">10 Tahapan Operasional SC</span>
-                        </div>
-                        <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                            Manajemen Pengajuan Security Clearance (SC)
-                        </h1>
-                        <p class="text-xs text-slate-500 font-medium leading-relaxed max-w-3xl">
-                            Pengelolaan alur berkas SC terpadu mulai dari Pengisian RH, Verifikasi Denintel, Integrasi SKHPP TTE/Basah, Proses Sintel, Petinjau Softfile (2x24 Jam), hingga Penerbitan Dokumen di Mako Kodaeral V.
-                        </p>
-                    </div>
+        <div class="py-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
 
-                    <!-- Tombol Utama Pendaftaran Berkas -->
-                    <div class="self-start sm:self-center shrink-0">
-                        <button 
-                            @click="openCreateModal"
-                            class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition shadow-md shadow-blue-500/20 flex items-center gap-2 cursor-pointer"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
-                            </svg>
-                            <span>Daftarkan Berkas SC</span>
-                        </button>
+            <!-- Header -->
+            <div :class="[kartu, 'p-5 sm:p-6 space-y-4']">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h1 class="font-extrabold text-lg text-slate-900">Tracking SC</h1>
+                        <p class="text-xs text-slate-500 mt-0.5">Posisi pengajuan Security Clearance. Tahap 1–5 mengikuti SKHPP, tahap 6–10 diperbarui Staf Intelijen.</p>
                     </div>
+                    <button type="button" :class="[btn, 'bg-blue-600 hover:bg-blue-700 text-white']" @click="openCreateModal">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+                        Daftarkan berkas SC
+                    </button>
                 </div>
-
-                <!-- Bilah Aksi & Utilitas Terpadu -->
-                <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <!-- Halaman Publik Tanpa Login -->
-                        <a 
-                            :href="route('tracking-sc.index')" 
-                            target="_blank"
-                            class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs uppercase tracking-wider transition flex items-center gap-1.5 border border-slate-200/80"
-                            title="Buka halaman tracking publik tanpa login"
-                        >
-                            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                            </svg>
-                            <span>Halaman Publik</span>
-                        </a>
-
-                        <!-- Tombol Cetak Agenda SC (PDF) -->
-                        <a 
-                            :href="getExportPdfUrl()" 
-                            target="_blank"
-                            class="px-3.5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition shadow-sm flex items-center gap-1.5 cursor-pointer"
-                            title="Cetak Buku Agenda Pengambilan SC format PDF dinas"
-                        >
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                            <span>Cetak Agenda SC (PDF)</span>
-                        </a>
-
-                        <!-- Tombol Sinkronisasi SKHPP Terbit -->
-                        <button 
-                            @click="syncSkhpp"
-                            :disabled="isSyncingSkhpp"
-                            class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                            title="Tambahkan berkas SKHPP yang belum ada di Tracking SC"
-                        >
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                            </svg>
-                            <span>{{ isSyncingSkhpp ? 'Menyinkronkan...' : 'Sinkronkan SKHPP' }}</span>
-                        </button>
-
-                        <!-- Tombol Kirim Notifikasi ke Staf Intel -->
-                        <button 
-                            @click="openNotifyModal"
-                            class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition shadow-sm flex items-center gap-1.5 cursor-pointer"
-                            title="Kirim notifikasi rekap pengajuan berkas SC ke WhatsApp Staf Intel"
-                        >
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                            </svg>
-                            <span>Kirim Notifikasi</span>
-                        </button>
-                    </div>
-
-                    <div class="text-[11px] text-slate-400 font-semibold tracking-wide hidden sm:block">
-                        Detasemen Intelijen Kodaeral V
-                    </div>
+                <div class="pt-4 border-t border-slate-100 flex flex-wrap gap-1.5">
+                    <button type="button" :class="[aksiBiasa, 'disabled:opacity-60']" :disabled="isSyncingSkhpp" title="Tambahkan berkas SKHPP yang belum ada di Tracking SC" @click="syncSkhpp">{{ isSyncingSkhpp ? 'Menyinkronkan…' : 'Sinkronkan SKHPP' }}</button>
+                    <button type="button" :class="aksiBiasa" title="Kirim rekap berkas SC ke WhatsApp Staf Intelijen" @click="openNotifyModal">Kirim notifikasi Sintel</button>
+                    <a :href="getExportPdfUrl()" target="_blank" rel="noopener" :class="aksiBiasa" title="Cetak buku agenda pengambilan SC sesuai filter">Cetak agenda (PDF)</a>
+                    <a :href="route('tracking-sc.index')" target="_blank" rel="noopener" :class="aksiBiasa" title="Buka halaman pelacakan untuk pemohon">Halaman pemohon</a>
                 </div>
             </div>
 
-            <!-- Kartu Statistik Alur Berkas -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3">
-                <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-1">
-                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 block truncate">Total Berkas</span>
-                    <h3 class="text-xl font-black text-slate-900">{{ stats.total || 0 }}</h3>
-                    <p class="text-[10px] text-slate-500 font-medium truncate">Seluruh Pengajuan</p>
+            <!-- Ringkasan -->
+            <dl :class="[kartu, 'p-5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4']">
+                <div v-for="r in ringkasan" :key="r.label">
+                    <dt class="text-xs text-slate-500">{{ r.label }}</dt>
+                    <dd class="text-lg font-bold text-slate-900 mt-0.5">{{ r.nilai || 0 }}</dd>
                 </div>
+            </dl>
 
-                <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-1">
-                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-blue-500 block truncate">Proses</span>
-                    <h3 class="text-xl font-black text-blue-600">{{ stats.in_progress || 0 }}</h3>
-                    <p class="text-[10px] text-slate-500 font-medium truncate">Tahapan Berjalan</p>
-                </div>
-
-                <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-1">
-                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-amber-500 block truncate">Di Denintel</span>
-                    <h3 class="text-xl font-black text-amber-600">{{ stats.at_denintel || 0 }}</h3>
-                    <p class="text-[10px] text-slate-500 font-medium truncate">Tahap 1 s/d 5</p>
-                </div>
-
-                <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-1">
-                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-indigo-500 block truncate">Di Sintel</span>
-                    <h3 class="text-xl font-black text-indigo-600">{{ stats.at_sintel || 0 }}</h3>
-                    <p class="text-[10px] text-slate-500 font-medium truncate">Tahap 6 s/d 9</p>
-                </div>
-
-                <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-1">
-                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-emerald-500 block truncate">SC Selesai</span>
-                    <h3 class="text-xl font-black text-emerald-600">{{ stats.completed || 0 }}</h3>
-                    <p class="text-[10px] text-slate-500 font-medium truncate">Tahap 10 Terbit</p>
-                </div>
-
-                <div class="bg-teal-50/40 p-3.5 sm:p-4 rounded-2xl border border-teal-200/80 shadow-xs space-y-1">
-                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-teal-700 block truncate">Sudah Diambil</span>
-                    <h3 class="text-xl font-black text-teal-700">{{ stats.sudah_diambil || 0 }}</h3>
-                    <p class="text-[10px] text-teal-600/80 font-medium truncate">Telah Diserahkan</p>
-                </div>
-
-                <div class="bg-rose-50/40 p-3.5 sm:p-4 rounded-2xl border border-rose-200/80 shadow-xs space-y-1">
-                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-rose-600 block truncate">Belum Diambil</span>
-                    <h3 class="text-xl font-black text-rose-600">{{ stats.belum_diambil || 0 }}</h3>
-                    <p class="text-[10px] text-rose-600/80 font-medium truncate">Menunggu Personel</p>
-                </div>
-            </div>
-
-            <!-- Filter & Pencarian Bar -->
-            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] shadow-xs flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 flex-1">
-                    <!-- Pencarian NIK / NIP / NRP / Nama -->
-                    <div class="relative sm:col-span-2 lg:col-span-1">
-                        <input 
-                            type="text" 
-                            v-model="searchQuery"
-                            @keyup.enter="handleFilter"
-                            placeholder="Cari NIK / NIP / NRP atau Nama Pemohon, No. SC..." 
-                            class="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:bg-white focus:ring-2 focus:ring-blue-500"
-                        />
-                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-                    </div>
-
-                    <!-- Filter Kategori SC: Dinas (SKHPP-D) vs Perusahaan (SKHPP-P) -->
-                    <select 
-                        v-model="selectedKategori" 
-                        @change="handleFilter"
-                        class="text-xs font-semibold py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
-                    >
-                        <option value="all">Semua Kategori SC</option>
-                        <option value="dinas">SC Dinas (SKHPP-D)</option>
-                        <option value="perusahaan">SC Perusahaan (SKHPP-P)</option>
+            <!-- Filter -->
+            <form :class="[kartu, 'p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4']" @submit.prevent="handleFilter">
+                <label><span :class="label">Cari pemohon / nomor</span>
+                    <input v-model="searchQuery" type="search" placeholder="Nama, NRP, NIP, NIK, atau nomor SC" :class="masukan" />
+                </label>
+                <label><span :class="label">Kategori SC</span>
+                    <select v-model="selectedKategori" :class="masukan" @change="handleFilter">
+                        <option value="all">Semua kategori ({{ stats.total || 0 }})</option>
+                        <option value="dinas">SC Dinas, SKHPP-D ({{ stats.total_dinas || 0 }})</option>
+                        <option value="perusahaan">SC Perusahaan, SKHPP-P ({{ stats.total_perusahaan || 0 }})</option>
                     </select>
-
-                    <!-- Filter Tahapan -->
-                    <select 
-                        v-model="selectedStage" 
-                        @change="handleFilter"
-                        class="text-xs font-semibold py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
-                    >
-                        <option value="all">Semua Tahapan (1-10)</option>
-                        <option v-for="stg in stages" :key="stg.id" :value="stg.id">
-                            Tahap {{ stg.id }}: {{ stg.title }}
-                        </option>
+                </label>
+                <label><span :class="label">Tahap</span>
+                    <select v-model="selectedStage" :class="masukan" @change="handleFilter">
+                        <option value="all">Semua tahap</option>
+                        <option v-for="stg in stages" :key="stg.id" :value="stg.id">{{ stg.id }}. {{ stg.title }}</option>
                     </select>
-
-                    <!-- Filter Pengambilan SC -->
-                    <select 
-                        v-model="selectedPengambilan" 
-                        @change="handleFilter"
-                        class="text-xs font-semibold py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
-                    >
-                        <option value="all">Semua Pengambilan</option>
-                        <option value="belum_diambil">Belum Diambil</option>
-                        <option value="sudah_diambil">Sudah Diambil</option>
+                </label>
+                <label><span :class="label">Pengambilan</span>
+                    <select v-model="selectedPengambilan" :class="masukan" @change="handleFilter">
+                        <option value="all">Semua</option>
+                        <option value="belum_diambil">Belum diambil</option>
+                        <option value="sudah_diambil">Sudah diambil</option>
                     </select>
-
-                    <!-- Urutkan / Sort (Default: Terbaru ke Terlama) -->
-                    <select 
-                        v-model="selectedSort" 
-                        @change="handleFilter"
-                        class="text-xs font-semibold py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
-                    >
-                        <option value="terbaru">Urutan: Terbaru (Terbaru di Atas)</option>
-                        <option value="terlama">Urutan: Terlama (Terlama di Atas)</option>
-                        <option value="nama_asc">Nama (A - Z)</option>
-                        <option value="nama_desc">Nama (Z - A)</option>
+                </label>
+                <label><span :class="label">Urutkan</span>
+                    <select v-model="selectedSort" :class="masukan" @change="handleFilter">
+                        <option value="terbaru">Terbaru</option>
+                        <option value="terlama">Terlama</option>
+                        <option value="nama_asc">Nama A–Z</option>
+                        <option value="nama_desc">Nama Z–A</option>
                         <option value="nomor_sc">Nomor SC</option>
                         <option value="tanggal_sc">Tanggal SC</option>
-                        <option value="tanggal_diambil">Tanggal Diambil</option>
+                        <option value="tanggal_diambil">Tanggal diambil</option>
                     </select>
+                </label>
+                <div class="flex items-end gap-2">
+                    <button type="submit" :class="[btn, 'flex-1 bg-blue-600 hover:bg-blue-700 text-white']">Cari</button>
+                    <button type="button" :class="[btn, 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50']" @click="resetFilter">Reset</button>
                 </div>
+            </form>
 
-                <div class="flex items-center gap-2 shrink-0">
-                    <button 
-                        @click="handleFilter"
-                        class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-extrabold uppercase tracking-wider transition cursor-pointer"
-                    >
-                        Terapkan
-                    </button>
-                    <button 
-                        @click="resetFilter"
-                        class="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-extrabold transition cursor-pointer"
-                        title="Reset Filter"
-                    >
-                        Reset
-                    </button>
-                </div>
-            </div>
-
-            <!-- Segment Tabs Kategori SC (SC Dinas SKHPP-D vs SC Perusahaan SKHPP-P) -->
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/90 rounded-2xl border border-slate-200/80">
-                    <button 
-                        type="button"
-                        @click="setKategoriTab('all')"
-                        :class="[
-                            selectedKategori === 'all' 
-                                ? 'bg-white text-slate-900 shadow-xs font-black' 
-                                : 'text-slate-600 hover:text-slate-900 font-bold hover:bg-white/60'
-                        ]"
-                        class="px-3.5 py-2 rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer"
-                    >
-                        <span>Semua Pengajuan SC</span>
-                        <span 
-                            :class="selectedKategori === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'"
-                            class="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold"
-                        >
-                            {{ stats.total || 0 }}
-                        </span>
-                    </button>
-
-                    <button 
-                        type="button"
-                        @click="setKategoriTab('dinas')"
-                        :class="[
-                            selectedKategori === 'dinas' 
-                                ? 'bg-blue-600 text-white shadow-xs font-black' 
-                                : 'text-slate-600 hover:text-slate-900 font-bold hover:bg-white/60'
-                        ]"
-                        class="px-3.5 py-2 rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer"
-                    >
-                        <span class="flex items-center gap-1.5">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                            </svg>
-                            SC Dinas (SKHPP-D)
-                        </span>
-                        <span 
-                            :class="selectedKategori === 'dinas' ? 'bg-white text-blue-700' : 'bg-slate-200 text-slate-700'"
-                            class="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold"
-                        >
-                            {{ stats.total_dinas || 0 }}
-                        </span>
-                    </button>
-
-                    <button 
-                        type="button"
-                        @click="setKategoriTab('perusahaan')"
-                        :class="[
-                            selectedKategori === 'perusahaan' 
-                                ? 'bg-indigo-600 text-white shadow-xs font-black' 
-                                : 'text-slate-600 hover:text-slate-900 font-bold hover:bg-white/60'
-                        ]"
-                        class="px-3.5 py-2 rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer"
-                    >
-                        <span class="flex items-center gap-1.5">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                            </svg>
-                            SC Perusahaan (SKHPP-P)
-                        </span>
-                        <span 
-                            :class="selectedKategori === 'perusahaan' ? 'bg-white text-indigo-700' : 'bg-slate-200 text-slate-700'"
-                            class="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold"
-                        >
-                            {{ stats.total_perusahaan || 0 }}
-                        </span>
-                    </button>
-                </div>
-
-                <div class="text-[11px] font-bold text-slate-500 hidden sm:block">
-                    Menampilkan: 
-                    <span class="text-slate-900 font-black">
-                        {{ selectedKategori === 'dinas' ? 'SC Dinas (SKHPP-D) - Personel Militer/PNS' : (selectedKategori === 'perusahaan' ? 'SC Perusahaan (SKHPP-P) - Rekanan/Swasta' : 'Semua Kategori Berkas SC') }}
-                    </span>
-                </div>
-            </div>
-
-            <!-- Tabel Daftar Berkas Pengajuan SC -->
-            <div class="bg-white rounded-3xl border border-[#E2E8F0] shadow-xs overflow-hidden">
-                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-                    <div class="flex items-center gap-2.5">
-                        <h3 class="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                            Daftar Berkas Pengajuan Security Clearance
-                        </h3>
-                        <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-extrabold">
-                            {{ selectedKategori === 'dinas' ? 'SKHPP-D' : (selectedKategori === 'perusahaan' ? 'SKHPP-P' : 'Dinas & Perusahaan') }}
-                        </span>
-                    </div>
-                    <span class="text-xs font-mono font-bold text-slate-400">
-                        Total: {{ submissions.total || 0 }} Berkas
-                    </span>
-                </div>
-
+            <!-- Tabel -->
+            <div :class="[kartu, 'overflow-hidden']">
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[940px] text-left text-xs border-collapse">
+                    <table class="w-full text-left border-collapse min-w-[900px]">
                         <thead>
-                            <tr class="bg-slate-50/80 border-b border-slate-100 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">
-                                <th class="p-3.5 pl-5 w-[210px] sticky left-0 bg-slate-50/95 backdrop-blur-xs z-10 shadow-[6px_0_10px_-4px_rgba(0,0,0,0.06)]">Kode / Pemohon / No. SC</th>
-                                <th class="p-3.5 w-[130px]">Kesatuan & Keperluan</th>
-                                <th class="p-3.5 w-[160px]">Tahapan Terkini (1-10)</th>
-                                <th class="p-3.5 w-[125px]">Integrasi Dokumen</th>
-                                <th class="p-3.5 w-[85px] text-center">Status SC</th>
-                                <th class="p-3.5 w-[120px]">Pengambilan</th>
-                                <th class="p-3.5 w-[80px]">Tanggal</th>
-                                <th class="p-3.5 pr-5 text-right sticky right-0 bg-slate-50/95 backdrop-blur-xs z-10 shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.06)] min-w-[135px]">Aksi Kedinasan</th>
+                            <tr class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide bg-slate-50/70 border-b border-slate-100">
+                                <th class="py-3 px-5">Pemohon</th>
+                                <th class="py-3 px-4">Pengajuan</th>
+                                <th class="py-3 px-4">Tahap</th>
+                                <th class="py-3 px-4">Dokumen &amp; pengambilan</th>
+                                <th class="py-3 px-5 text-right">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100 font-semibold text-slate-700">
-                            <tr v-for="sub in submissions.data" :key="sub.id" class="hover:bg-slate-50/70 transition">
-                                <!-- Kode, Kategori & Pemohon (Sticky Left agar identitas selalu terlihat) -->
-                                <td class="p-3.5 pl-5 sticky left-0 bg-white/95 backdrop-blur-xs z-10 shadow-[6px_0_10px_-4px_rgba(0,0,0,0.06)]">
-                                    <div class="flex flex-wrap items-center gap-1.5 mb-1">
-                                        <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded-md">
-                                            {{ sub.tracking_code }}
-                                        </span>
-                                        <span v-if="sub.kategori_sc === 'perusahaan'" class="text-[9px] font-black px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md" title="Security Clearance Perusahaan / Rekanan Swasta">
-                                            SC-P (Perusahaan)
-                                        </span>
-                                        <span v-else class="text-[9px] font-black px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-md" title="Security Clearance Dinas Militer TNI AL / PNS">
-                                            SC-D (Dinas)
-                                        </span>
-                                    </div>
-                                    <div v-if="sub.nomor_sc" class="font-mono text-[9px] font-extrabold px-1.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-md inline-block mb-1">
-                                        No. SC: {{ sub.nomor_sc }}
-                                    </div>
-                                    <div class="font-extrabold text-slate-900 text-xs truncate max-w-[200px]" :title="sub.nama">
-                                        {{ sub.nama }}
-                                    </div>
-                                    <div class="text-[10px] text-slate-500 font-mono truncate max-w-[200px]">
-                                        {{ sub.pangkat_korps ? sub.pangkat_korps + ' - ' : '' }}{{ sub.identifier_type.toUpperCase() }}. {{ sub.identifier_number }}
-                                    </div>
-                                    <div v-if="!sub.tanggal_lahir && !sub.skhpp?.tanggal_lahir" class="text-[9px] font-bold text-amber-700 mt-0.5" title="Pemohon belum bisa melacak lewat ADMINTEL. Lengkapi lewat tombol Edit.">Tanggal lahir belum diisi</div>
-                                    <div v-if="sub.tanggal_sc" class="text-[9px] text-slate-400 font-mono mt-0.5">
-                                        Tgl SC: {{ sub.tanggal_sc_formatted || formatDate(sub.tanggal_sc) }}
-                                    </div>
-                                </td>
-
-                                <!-- Kesatuan & Keperluan -->
-                                <td class="p-3.5">
-                                    <span class="font-bold text-slate-800 text-[11px] block truncate max-w-[130px]" :title="sub.kesatuan">{{ sub.kesatuan || '-' }}</span>
-                                    <span class="text-[10px] text-slate-500 block truncate max-w-[130px]" :title="sub.keperluan">{{ sub.keperluan || 'Kedinasan' }}</span>
-                                </td>
-
-                                <!-- Tahapan Terkini -->
-                                <td class="p-3.5">
-                                    <div class="space-y-1 max-w-[165px]">
-                                        <div class="flex items-center justify-between text-[10px]">
-                                            <span class="font-extrabold truncate pr-1" :class="sub.current_stage === 10 ? 'text-emerald-700' : 'text-blue-700'" :title="`Tahap ${sub.current_stage}: ${sub.stage_title}`">
-                                                Tahap {{ sub.current_stage }}: {{ sub.stage_title }}
-                                            </span>
-                                            <span class="font-mono font-bold text-slate-400 shrink-0">{{ sub.current_stage }}/10</span>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr v-for="sub in submissions.data" :key="sub.id" class="align-top hover:bg-slate-50/60 transition-colors">
+                                <!-- Pemohon -->
+                                <td class="py-4 px-5 min-w-[215px] max-w-[280px]">
+                                    <div class="flex items-start gap-3">
+                                        <img v-if="sub.skhpp?.foto_1" :src="fotoSkhppUrl(sub.skhpp, 1)" :alt="`Pas foto ${sub.nama}`" loading="lazy" class="w-10 h-12 shrink-0 object-cover rounded-lg border border-slate-200" />
+                                        <div v-else class="w-10 h-12 shrink-0 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-300" title="Belum ada foto">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                                         </div>
-                                        <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                                            <div 
-                                                :style="{ width: sub.progress_percentage + '%' }"
-                                                :class="sub.current_stage === 10 ? 'bg-emerald-500' : 'bg-blue-600'"
-                                                class="h-full rounded-full transition-all duration-300"
-                                            ></div>
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-semibold text-slate-900">{{ sub.nama }}</p>
+                                            <p class="text-xs text-slate-600 mt-0.5">{{ identitas(sub) }}</p>
+                                            <p v-if="sub.jabatan || sub.kesatuan" class="text-xs text-slate-400 mt-0.5 line-clamp-2">{{ sub.jabatan || sub.kesatuan }}</p>
+                                            <p v-if="!sub.tanggal_lahir && !sub.skhpp?.tanggal_lahir" class="text-xs font-medium text-amber-700 mt-0.5" title="Pemohon belum bisa melacak lewat ADMINTEL. Lengkapi lewat tombol Edit.">Tanggal lahir belum diisi</p>
                                         </div>
-                                        <span v-if="sub.catatan_petugas" class="text-[9px] text-slate-400 italic truncate block max-w-[160px]" :title="sub.catatan_petugas">
-                                            "{{ sub.catatan_petugas }}"
-                                        </span>
                                     </div>
                                 </td>
 
-                                <!-- Integrasi & Dokumen Terlampir -->
-                                <td class="p-3.5 space-y-1">
-                                    <!-- Status SKHPP -->
-                                    <div class="flex items-center gap-1">
-                                        <span class="text-[9px] text-slate-400 font-bold uppercase shrink-0">SKHPP:</span>
-                                        <span v-if="sub.skhpp_id" class="px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold text-[9px] flex items-center gap-1 truncate">
-                                            <svg class="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
-                                            TTE Otomatis
-                                        </span>
-                                        <a v-else-if="sub.file_skhpp_url" :href="sub.file_skhpp_url" target="_blank" class="px-1.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 font-extrabold text-[9px] hover:underline flex items-center gap-1 truncate">
-                                            <svg class="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                                            TTD Basah
-                                        </a>
-                                        <span v-else class="text-[9px] text-slate-400 font-medium">Belum Ada</span>
-                                    </div>
-
-                                    <!-- Status Petinjau SC Sintel -->
-                                    <div class="flex items-center gap-1">
-                                        <span class="text-[9px] text-slate-400 font-bold uppercase shrink-0">Sintel:</span>
-                                        <button 
-                                            v-if="sub.is_sc_preview_available"
-                                            @click="openPreviewModal(sub)"
-                                            class="px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-700 font-extrabold text-[9px] hover:bg-indigo-600 hover:text-white transition flex items-center gap-1 cursor-pointer truncate"
-                                            title="Lihat Petinjau Dokumen SC Sintel"
-                                        >
-                                            <svg class="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                            Petinjau ({{ sub.sc_preview_remaining_hours }}j)
-                                        </button>
-                                        <span v-else-if="sub.sc_preview_expired_at" class="text-[9px] text-rose-500 font-bold">
-                                            Kadaluarsa
-                                        </span>
-                                        <span v-else class="text-[9px] text-slate-400 font-medium">-</span>
-                                    </div>
+                                <!-- Pengajuan -->
+                                <td class="py-4 px-4 min-w-[170px] max-w-[250px]">
+                                    <p class="text-sm font-semibold" :class="sub.nomor_sc ? 'text-slate-900' : 'text-slate-400'">{{ sub.nomor_sc || 'Belum ada nomor SC' }}</p>
+                                    <p class="text-xs text-slate-600 mt-0.5">{{ sub.kategori_sc === 'perusahaan' ? 'Perusahaan' : 'Dinas' }} · {{ formatDate(sub.tanggal_sc || sub.created_at) }}</p>
+                                    <p v-if="sub.keperluan" class="text-xs text-slate-400 mt-0.5 line-clamp-2" :title="sub.keperluan">{{ sub.keperluan }}</p>
+                                    <p class="text-xs text-slate-400 mt-0.5" title="Kode pelacakan">{{ sub.tracking_code }}</p>
                                 </td>
 
-                                <!-- Status SC -->
-                                <td class="p-3.5 text-center">
-                                    <span :class="{
-                                        'bg-emerald-100 text-emerald-800': sub.status === 'selesai' || sub.current_stage === 10,
-                                        'bg-blue-100 text-blue-800': sub.status === 'proses' && sub.current_stage < 10,
-                                        'bg-amber-100 text-amber-800': sub.status === 'perbaikan',
-                                        'bg-rose-100 text-rose-800': sub.status === 'ditolak',
-                                    }" class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider inline-block">
-                                        {{ (sub.status || 'proses').toUpperCase() }}
+                                <!-- Tahap -->
+                                <td class="py-4 px-4 min-w-[195px] max-w-[250px]">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap" :class="statusSc(sub).kelas">
+                                        <span class="w-1.5 h-1.5 rounded-full" :class="statusSc(sub).titik"></span>{{ statusSc(sub).teks }}
                                     </span>
-                                </td>
-
-                                <!-- Status Pengambilan -->
-                                <td class="p-3.5">
-                                    <div v-if="sub.is_taken" class="space-y-1">
-                                        <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-teal-100 text-teal-800 inline-flex items-center gap-1">
-                                            <svg class="w-2.5 h-2.5 text-teal-700" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                                            Sudah Diambil
-                                        </span>
-                                        <div class="text-[10px] text-slate-700 font-mono font-bold">
-                                            {{ sub.taken_at_formatted || formatDate(sub.taken_at) }}
-                                        </div>
-                                        <div v-if="sub.taken_by" class="text-[9px] text-slate-500 truncate max-w-[110px]" :title="sub.taken_by">
-                                            Oleh: {{ sub.taken_by }}
-                                        </div>
-                                        <button 
-                                            @click="openTakenModal(sub)"
-                                            class="text-[9px] text-blue-600 hover:underline font-bold block cursor-pointer"
-                                        >
-                                            Ubah
-                                        </button>
+                                    <p class="text-xs font-medium text-slate-900 mt-1.5">{{ sub.current_stage }}/10 · {{ sub.stage_title }}</p>
+                                    <div class="w-full bg-slate-100 rounded-full h-1.5 mt-1.5 overflow-hidden" aria-hidden="true">
+                                        <div class="h-full rounded-full" :class="statusSc(sub).titik" :style="{ width: sub.progress_percentage + '%' }"></div>
                                     </div>
-                                    <div v-else class="space-y-1">
-                                        <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-slate-100 text-slate-600 inline-block">
-                                            Belum Diambil
-                                        </span>
-                                        <button 
-                                            @click="openTakenModal(sub)"
-                                            class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[9px] font-extrabold uppercase tracking-wider transition cursor-pointer flex items-center gap-1"
-                                            title="Catat pengambilan SC oleh pemohon"
-                                        >
-                                            <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                                            Tandai Diambil
-                                        </button>
+                                    <p v-if="sub.catatan_petugas" class="text-xs text-slate-400 mt-1.5 line-clamp-2" :title="sub.catatan_petugas">{{ sub.catatan_petugas }}</p>
+                                </td>
+
+                                <!-- Dokumen & pengambilan -->
+                                <td class="py-4 px-4 min-w-[170px] max-w-[200px]">
+                                    <p class="text-xs" :class="dokumenSkhpp(sub).ada ? 'text-slate-700' : 'text-slate-400'">{{ dokumenSkhpp(sub).teks }}</p>
+                                    <p v-if="sub.nomor_skhpp" class="text-xs text-slate-400 mt-0.5">{{ sub.nomor_skhpp }}</p>
+                                    <div class="flex flex-wrap gap-1.5 mt-1.5 empty:hidden">
+                                        <a v-if="sub.file_skhpp_url" :href="sub.file_skhpp_url" target="_blank" rel="noopener" :class="aksiBiasa" title="Buka SKHPP bertanda tangan">SKHPP</a>
+                                        <button v-if="sub.is_sc_preview_available" type="button" :class="aksiBiasa" :title="`Petinjau SC, berlaku ${sub.sc_preview_remaining_hours} jam lagi`" @click="openPreviewModal(sub)">Petinjau SC ({{ sub.sc_preview_remaining_hours }} jam)</button>
                                     </div>
+                                    <p v-if="!sub.is_sc_preview_available && sub.sc_preview_expired_at" class="text-xs text-slate-400 mt-0.5">Petinjau SC sudah berakhir</p>
+                                    <span class="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap" :class="sub.is_taken ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'">
+                                        <span class="w-1.5 h-1.5 rounded-full" :class="sub.is_taken ? 'bg-emerald-500' : 'bg-slate-400'"></span>{{ sub.is_taken ? 'Sudah diambil' : 'Belum diambil' }}
+                                    </span>
+                                    <p v-if="sub.is_taken" class="text-xs text-slate-500 mt-1.5">{{ formatDate(sub.taken_at) }}<template v-if="sub.taken_by">, oleh {{ sub.taken_by }}</template></p>
                                 </td>
 
-                                <!-- Tanggal Berkas -->
-                                <td class="p-3.5 font-mono text-slate-500 text-[10px]">
-                                    {{ formatDate(sub.created_at) }}
-                                </td>
-
-                                <!-- Tombol Aksi (Sticky Right agar selalu terlihat) -->
-                                <td class="p-3.5 pr-5 text-right sticky right-0 bg-white/95 backdrop-blur-xs z-10 shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.06)]">
-                                    <div class="flex items-center justify-end gap-1">
-                                        <!-- Update Tahapan Cepat -->
-                                        <button 
-                                            @click="openUpdateStageModal(sub)"
-                                            class="px-2 py-1.5 bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 border border-blue-200 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition cursor-pointer"
-                                            title="Perbarui tahapan berkas"
-                                        >
-                                            Update
+                                <!-- Aksi -->
+                                <td class="py-4 px-5">
+                                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                        <button type="button" :class="aksiUtama" title="Perbarui tahap berkas" @click="openUpdateStageModal(sub)">Perbarui tahap</button>
+                                        <button type="button" :class="aksiBiasa" title="Catat pengambilan SC oleh pemohon" @click="openTakenModal(sub)">{{ sub.is_taken ? 'Ubah pengambilan' : 'Catat diambil' }}</button>
+                                        <button type="button" :class="ikon" title="Riwayat tahap" :aria-label="`Riwayat tahap ${sub.nama}`" @click="openLogsModal(sub)">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                         </button>
-
-                                        <!-- Catat Pengambilan -->
-                                        <button 
-                                            @click="openTakenModal(sub)"
-                                            class="p-1.5 bg-teal-50 hover:bg-teal-600 hover:text-white text-teal-700 border border-teal-200 rounded-lg transition cursor-pointer"
-                                            title="Pencatatan status pengambilan SC"
-                                        >
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                            </svg>
+                                        <button type="button" :class="ikon" title="Edit data" :aria-label="`Edit data ${sub.nama}`" @click="openEditModal(sub)">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                                         </button>
-
-                                        <!-- Riwayat Log -->
-                                        <button 
-                                            @click="openLogsModal(sub)"
-                                            class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition cursor-pointer"
-                                            title="Lihat riwayat linimasa berkas"
-                                        >
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                            </svg>
-                                        </button>
-
-                                        <!-- Edit Data -->
-                                        <button 
-                                            @click="openEditModal(sub)"
-                                            class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition cursor-pointer"
-                                            title="Edit data pemohon"
-                                        >
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                            </svg>
-                                        </button>
-
-                                        <!-- Hapus (Admin Only) -->
-                                        <button 
-                                            v-if="isAdmin"
-                                            @click="deleteSubmission(sub)"
-                                            class="p-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg transition cursor-pointer"
-                                            title="Hapus berkas"
-                                        >
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                            </svg>
+                                        <button v-if="isAdmin" type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer" title="Hapus berkas" :aria-label="`Hapus berkas ${sub.nama}`" @click="deleteSubmission(sub)">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M4 7h16M10 3h4a1 1 0 011 1v3H9V4a1 1 0 011-1z" /></svg>
                                         </button>
                                     </div>
                                 </td>
                             </tr>
 
-                            <tr v-if="!submissions.data || submissions.data.length === 0">
-                                <td colspan="8" class="p-12 text-center text-xs text-slate-400 font-semibold italic">
-                                    Belum ada berkas pengajuan Security Clearance yang terdaftar.
-                                </td>
+                            <tr v-if="!submissions.data?.length">
+                                <td colspan="5" class="py-10 text-center text-sm text-slate-500">Belum ada berkas SC yang cocok.</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
-
-                <!-- Pagination Links -->
-                <div v-if="submissions.links && submissions.links.length > 3" class="p-4 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <span class="text-slate-500 font-medium">
-                        Menampilkan {{ submissions.from || 0 }} - {{ submissions.to || 0 }} dari {{ submissions.total || 0 }} berkas
-                    </span>
-                    <div class="flex items-center gap-1">
-                        <Link 
-                            v-for="(lnk, lIdx) in submissions.links" 
-                            :key="lIdx"
-                            :href="lnk.url || '#'"
-                            :class="[
-                                lnk.active ? 'bg-blue-600 text-white font-black' : 'bg-slate-50 text-slate-700 hover:bg-slate-100',
-                                !lnk.url ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
-                            ]"
-                            class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs transition"
-                            v-html="lnk.label"
-                        ></Link>
+                <div class="px-5 py-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p class="text-xs text-slate-500">Menampilkan {{ submissions.from || 0 }}–{{ submissions.to || 0 }} dari {{ submissions.total || 0 }} berkas</p>
+                    <div v-if="submissions.last_page > 1" class="flex flex-wrap gap-1">
+                        <Link v-for="(link, index) in submissions.links" :key="index" :href="link.url || '#'" v-html="link.label" preserve-scroll
+                            :class="['min-w-8 px-2.5 py-1.5 rounded-lg text-xs transition', link.active ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100', !link.url ? 'opacity-40 pointer-events-none' : '']" />
                     </div>
                 </div>
             </div>
-
         </div>
 
         <!-- MODAL DAFTARKAN PENGAJUAN SC BARU -->
