@@ -359,7 +359,8 @@ const statusTtd = (s) => {
                     <select v-model="kategoriFilter" :class="masukan" @change="applyFilter">
                         <option value="all">Semua kategori</option>
                         <option value="militer">Militer TNI AL</option>
-                        <option value="sipil">Sipil / mitra kerja</option>
+                        <option value="sipil_dinas">Sipil dinas / PNS</option>
+                        <option value="perusahaan">Mitra kerja / perusahaan</option>
                     </select>
                 </label>
                 <label><span :class="label">Status TTD Komandan</span>
@@ -409,7 +410,7 @@ const statusTtd = (s) => {
                                 <td class="py-4 px-4 min-w-[210px] max-w-[280px]">
                                     <p class="text-sm font-semibold" :class="skhpp.nomor_skhpp ? 'text-slate-900' : 'text-slate-400'">{{ skhpp.nomor_skhpp || 'Belum bernomor' }}</p>
                                     <p class="text-xs text-slate-600 mt-0.5">
-                                        {{ skhpp.is_pernikahan ? 'Pengajuan nikah' : 'Kedinasan / umum' }} · {{ formatDate(skhpp.submitted_at || skhpp.created_at) }}
+                                        {{ skhpp.is_pernikahan ? 'Pengajuan nikah' : (skhpp.kategori_personel === 'perusahaan' ? (skhpp.is_mitra_pks ? 'Mitra / PKS' : 'Mitra kerja / perusahaan') : 'Kedinasan / umum') }} ·{{ formatDate(skhpp.submitted_at || skhpp.created_at) }}
                                     </p>
                                     <p v-if="skhpp.peruntukan" class="text-xs text-slate-400 mt-0.5 line-clamp-2" :title="skhpp.peruntukan">{{ skhpp.peruntukan }}</p>
                                     <p v-if="skhpp.has_pengikut && skhpp.members?.length" class="text-xs font-medium text-blue-700 mt-0.5">{{ skhpp.members.length }} pengikut (ada lampiran)</p>
