@@ -307,6 +307,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::match(['patch', 'post'], '/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::post('/profile/pengajuan', [\App\Http\Controllers\ProfileChangeRequestController::class, 'store'])->middleware('throttle:10,1')->name('profile.pengajuan');
     Route::post('/profile/mfa', [ProfileController::class, 'updateMfa'])->middleware('throttle:6,1')->name('profile.mfa');
     Route::post('/profile/google/unlink', [GoogleAuthController::class, 'unlinkGoogle'])->name('profile.google.unlink');
 
@@ -481,6 +482,8 @@ Route::middleware('auth')->group(function () {
 
         // Manajemen Personel Internal & Token Akses
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
+    Route::post('/users/pengajuan/{pengajuan}/setujui', [\App\Http\Controllers\ProfileChangeRequestController::class, 'setujui'])->name('users.pengajuan.setujui');
+    Route::post('/users/pengajuan/{pengajuan}/tolak', [\App\Http\Controllers\ProfileChangeRequestController::class, 'tolak'])->name('users.pengajuan.tolak');
         Route::post('/users/bulk', [UserController::class, 'storeBulk'])->name('users.store-bulk');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
@@ -639,12 +642,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/skhpp', [SkhppController::class, 'store'])->name('skhpp.store');
     Route::get('/skhpp/{id}', [SkhppController::class, 'show'])->name('skhpp.show');
     Route::get('/skhpp/{id}/foto/{nomor}', [SkhppController::class, 'foto'])->whereNumber('id')->where('nomor', '[12]')->name('skhpp.foto');
-    Route::get('/skhpp/{id}/export-pdf', [SkhppController::class, 'exportPdf'])->name('skhpp.export-pdf');
-    Route::get('/skhpp/{id}/export-docx', [SkhppController::class, 'exportDocx'])->name('skhpp.export-docx');
-    Route::get('/skhpp/{id}/edit', [SkhppController::class, 'edit'])->name('skhpp.edit');
     // Nomor WhatsApp pemohon dan kirim posisi berkas (tracking)
     Route::get('/skhpp/{skhpp}/wa', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'nomorWaSkhpp'])->whereNumber('skhpp')->name('skhpp.wa');
     Route::post('/skhpp/{skhpp}/wa', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'kirimWaSkhpp'])->whereNumber('skhpp')->middleware('throttle:10,1')->name('skhpp.wa.kirim');
+    Route::get('/skhpp/{id}/export-pdf', [SkhppController::class, 'exportPdf'])->name('skhpp.export-pdf');
+    Route::get('/skhpp/{id}/export-docx', [SkhppController::class, 'exportDocx'])->name('skhpp.export-docx');
+    Route::get('/skhpp/{id}/edit', [SkhppController::class, 'edit'])->name('skhpp.edit');
     Route::post('/skhpp/{id}/update', [SkhppController::class, 'update'])->name('skhpp.update');
     Route::post('/skhpp/{id}/approve', [SkhppController::class, 'approve'])->name('skhpp.approve');
     Route::post('/skhpp/{id}/reject', [SkhppController::class, 'reject'])->name('skhpp.reject');

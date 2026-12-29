@@ -27,6 +27,10 @@ class ProfileController extends Controller
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => session('status'),
             'googleLoginEnabled' => $googleLoginEnabled && !empty($clientId),
+            // Tidak ada di props auth.user (dibagikan ke semua halaman), jadi dikirim khusus ke halaman ini.
+            'phone' => $request->user()->phone,
+            'wajibGantiSandi' => (bool) $request->user()->must_change_password,
+            'pengajuan' => rescue(fn () => \App\Models\ProfileChangeRequest::where('user_id', $request->user()->id)->latest('id')->first()?->keArray(), null, false),
         ]);
     }
 
@@ -37,9 +41,9 @@ class ProfileController extends Controller
     {
         $data = $request->validated();
 
-        // Nama & NRP adalah identitas dinas: hanya Admin yang boleh mengubahnya (audit K01).
+        // Nama, pangkat & NRP adalah identitas dinas: personel mengajukan perubahan, Admin yang menyetujui.
         if (!\App\Support\MobileAccess::isSuperAdmin($request->user())) {
-            unset($data['name'], $data['nrp']);
+            unset($data['name'], $data['pangkat'], $data['nrp']);
         }
         if (array_key_exists('name', $data) && blank($data['name'])) {
             unset($data['name']);
@@ -117,6 +121,8 @@ class ProfileController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        abort_unless(\App\Support\MobileAccess::isSuperAdmin($request->user()), 403, 'Akun personel hanya dapat dihapus Admin.');
+
         $request->validate([
             'password' => ['required', 'current_password'],
         ]);

@@ -40,7 +40,7 @@ class Realtime
         'CommunityActivity' => 'activities',
         'PrintJob' => 'print',
         'PusatDokumen' => 'documents',
-        'User' => 'users', 'Personnel' => 'users', 'AccessRequest' => 'users',
+        'User' => 'users', 'Personnel' => 'users', 'AccessRequest' => 'users', 'ProfileChangeRequest' => 'users',
         'Setting' => 'settings', 'UcapanConfig' => 'settings', 'OfficeNetwork' => 'settings',
     ];
 

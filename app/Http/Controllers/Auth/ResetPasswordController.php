@@ -68,6 +68,7 @@ class ResetPasswordController extends Controller
         // Gunakan Hash::make untuk enkripsi standar Laravel
         $user->update([
             'password' => Hash::make($request->password),
+            'must_change_password' => false,
             'reset_token' => null, // Segera hapus token agar tidak bisa dipakai ulang
             'token_expires_at' => null,
         ]);

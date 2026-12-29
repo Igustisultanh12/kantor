@@ -11,7 +11,32 @@ const props = defineProps({
     users: Object, // Data pagination (10 orang)
     allUsers: Array, // Data lengkap untuk Rekap PDF
     pendingSpPersonnel: Array, // Data antrean dari SP Jaga PDF
+    pengajuanPerubahan: { type: Array, default: () => [] }, // nama/pangkat/NRP yang diajukan personel
 });
+
+const memproses = ref(false);
+const kirimKeputusan = (nama, p, data, pesan) => router.post(route(nama, p.id), data, {
+    preserveScroll: true,
+    onStart: () => { memproses.value = true; },
+    onFinish: () => { memproses.value = false; },
+    onSuccess: () => Swal.fire('Selesai', pesan, 'success'),
+    onError: (e) => Swal.fire('Gagal', Object.values(e)[0] || 'Pengajuan gagal diproses.', 'error'),
+});
+const setujuiPerubahan = async (p) => {
+    const { isConfirmed } = await Swal.fire({
+        title: 'Setujui perubahan?', text: `${p.personel}: ${p.perubahan.map((x) => `${x.label} menjadi ${x.baru}`).join(', ')}.`,
+        icon: 'question', showCancelButton: true, confirmButtonText: 'Setujui', cancelButtonText: 'Batal', confirmButtonColor: '#2563eb',
+    });
+    if (isConfirmed) kirimKeputusan('users.pengajuan.setujui', p, {}, 'Data personel sudah diperbarui.');
+};
+const tolakPerubahan = async (p) => {
+    const { value } = await Swal.fire({
+        title: 'Tolak pengajuan?', input: 'textarea', inputLabel: 'Alasan penolakan (dibaca personel)', showCancelButton: true,
+        confirmButtonText: 'Tolak', cancelButtonText: 'Batal', confirmButtonColor: '#dc2626',
+        inputValidator: (v) => (v.trim() ? undefined : 'Isi alasan penolakan.'),
+    });
+    if (value) kirimKeputusan('users.pengajuan.tolak', p, { catatan_admin: value }, 'Pengajuan ditolak.');
+};
 
 const user = computed(() => usePage().props.auth.user);
 
@@ -827,6 +852,22 @@ onUnmounted(() => {
                     Muat {{ pendingSpPersonnel.length }} personel
                 </button>
             </div>
+
+            <!-- Pengajuan perubahan nama / pangkat / NRP -->
+            <section v-if="pengajuanPerubahan.length" class="bg-white p-5 rounded-2xl sm:rounded-3xl border border-[#E2E8F0] shadow-xs space-y-3" aria-labelledby="judul-pengajuan">
+                <h3 id="judul-pengajuan" class="text-sm font-bold text-slate-900">Pengajuan perubahan data ({{ pengajuanPerubahan.length }})</h3>
+                <div v-for="p in pengajuanPerubahan" :key="p.id" class="p-4 rounded-2xl border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-900">{{ p.personel }}</p>
+                        <p v-for="x in p.perubahan" :key="x.label" class="text-xs text-slate-600 mt-0.5">{{ x.label }}: <s>{{ x.lama || 'kosong' }}</s> menjadi <b class="text-slate-900">{{ x.baru }}</b></p>
+                        <p class="text-xs text-slate-500 mt-1 break-words">Alasan: {{ p.alasan }}</p>
+                    </div>
+                    <div class="flex gap-2 shrink-0">
+                        <button type="button" :disabled="memproses" :class="[ui.btn, ui.danger]" @click="tolakPerubahan(p)">Tolak</button>
+                        <button type="button" :disabled="memproses" :class="[ui.btn, ui.primary]" @click="setujuiPerubahan(p)">Setujui</button>
+                    </div>
+                </div>
+            </section>
 
             <!-- Table Card -->
             <div class="bg-white rounded-2xl sm:rounded-3xl border border-[#E2E8F0] shadow-xs overflow-hidden">

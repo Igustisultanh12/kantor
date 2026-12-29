@@ -22,6 +22,7 @@ class PasswordController extends Controller
 
         $request->user()->update([
             'password' => Hash::make($validated['password']),
+            'must_change_password' => false, // tanpa ini setiap login diarahkan lagi ke profil
         ]);
 
         return back();

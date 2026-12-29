@@ -98,6 +98,10 @@ class UserController extends Controller
                 ->get(),
 
             'pendingSpPersonnel' => $pendingSpPersonnel,
+
+            // rescue: halaman tetap terbuka bila migrasinya belum dijalankan.
+            'pengajuanPerubahan' => rescue(fn () => \App\Models\ProfileChangeRequest::with('user:id,name,pangkat,nrp')->where('status', 'menunggu')->oldest('id')->get()
+                ->map(fn ($p) => [...$p->keArray(), 'personel' => trim("{$p->user?->pangkat} {$p->user?->name}")])->values(), [], false),
         ]);
     }
 

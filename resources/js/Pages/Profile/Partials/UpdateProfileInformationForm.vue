@@ -5,9 +5,10 @@ import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Link, useForm, usePage } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
-defineProps({
+const props = defineProps({
+    phone: { type: String, default: '' },
     mustVerifyEmail: {
         type: Boolean,
     },
@@ -16,18 +17,20 @@ defineProps({
     },
 });
 
-const user = usePage().props.auth.user;
+// computed: foto dan nama ikut berubah setelah disimpan.
+const user = computed(() => usePage().props.auth.user);
+const bolehUbahIdentitas = computed(() => Boolean(user.value.is_commander)); // Admin / pengembang
 
 const photoInput = ref(null);
 const photoPreview = ref(null);
 
 const form = useForm({
     _method: 'PATCH',
-    name: user.name,
-    email: user.email,
-    pangkat: user.pangkat || '',
-    nrp: user.nrp || '',
-    phone: user.phone || '',
+    name: user.value.name,
+    email: user.value.email,
+    pangkat: user.value.pangkat || '',
+    nrp: user.value.nrp || '',
+    phone: props.phone || '',
     avatar: null,
     remove_avatar: false,
 });
@@ -69,6 +72,8 @@ const submit = () => {
         preserveScroll: true,
         forceFormData: true,
         onSuccess: () => {
+            form.avatar = null;
+            form.remove_avatar = false;
             photoPreview.value = null;
             if (photoInput.value) {
                 photoInput.value.value = null;
@@ -81,10 +86,10 @@ const submit = () => {
 <template>
     <section>
         <header>
-            <h2 class="text-lg font-bold text-gray-900 uppercase tracking-tight"> Informasi Personel
+            <h2 class="text-lg font-bold text-gray-900 uppercase tracking-tight"> Foto &amp; Kontak
             </h2>
 
-            <p class="mt-1 text-xs text-gray-500 font-semibold"> Perbarui Foto Profil, Nama, Pangkat, NRP, dan Nomor WhatsApp Anda. Data akan tersimpan sesuai dengan format kedinasan resmi.
+            <p class="mt-1 text-xs text-gray-500 font-semibold"> Perbarui foto profil, nomor WhatsApp, dan email Anda.
             </p>
         </header>
 
@@ -167,6 +172,7 @@ const submit = () => {
                 </div>
             </div>
 
+            <template v-if="bolehUbahIdentitas">
             <div>
                 <InputLabel for="name" value="Nama Lengkap" />
 
@@ -212,6 +218,7 @@ const submit = () => {
 
                 <InputError class="mt-2" :message="form.errors.nrp" />
             </div>
+            </template>
 
             <div>
                 <InputLabel for="phone" value="Nomor WhatsApp (Aktif)" />
