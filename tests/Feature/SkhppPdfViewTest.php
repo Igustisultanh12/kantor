@@ -106,5 +106,9 @@ class SkhppPdfViewTest extends TestCase
         $this->assertStringContainsString('Pangkat/Gol/NIP', $xml);
         $this->assertStringContainsString('1 orang (daftar nama terlampir)', $xml);
         $this->assertStringContainsString('Ani Pengikut', $xml);
+        // "Hartadi Eko Prasetyo, S.A.P., M.Tr.Opsla, CBEI" = 255pt (5100 twip): kolom Komandan di kedua halaman harus memuatnya sebaris.
+        preg_match_all('/<w:gridCol w:w="\d+"\/><w:gridCol w:w="(\d+)"\/><\/w:tblGrid><w:tr><w:tc>(?:(?!<w:tbl>).)*?<\/w:tc><w:tc>(?:(?!<\/w:tr>).)*?(?:Dikeluarkan|Komandan Detasemen)/s', $xml, $m);
+        $this->assertCount(2, $m[1]);
+        $this->assertGreaterThan(5100, min(array_map('intval', $m[1])));
     }
 }

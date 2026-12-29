@@ -16,6 +16,9 @@ class SkhppDocx
 {
     private const LEBAR_ISI = 10012; // 12189 − 1276 − 901
 
+    // Foto | blok Komandan. Sengaja melewati margin kanan seperti PDF, supaya nama & gelar Komandan muat satu baris.
+    private const KOLOM_TTD = [5360, 5320];
+
     /** @var array<int, array{name:string, bytes:string}> */
     private array $media = [];
 
@@ -94,9 +97,9 @@ class SkhppDocx
             . $this->tc(1400, $this->p($this->r('pada tanggal')), 'bottom')
             . $this->tc(1280, $this->p($this->r($hari), ['jc' => 'center']), 'bottom')
             . $this->tc(1900, $this->p($this->r($sisa), ['jc' => 'right']), 'bottom')
-            . '</w:tr>', ['ind' => 160]);
+            . '</w:tr>', ['ind' => 240]);
 
-        $kanan = $this->p($this->r('Dikeluarkan di Surabaya'), ['ind' => 160])
+        $kanan = $this->p($this->r('Dikeluarkan di Surabaya'), ['ind' => 240])
             . $tanggal
             . $this->p($this->r('Komandan Detasemen Intelijen Kodaeral V,'), ['jc' => 'center', 'before' => 100])
             . $this->ttd($d)
@@ -104,7 +107,7 @@ class SkhppDocx
             . $this->p($this->r($this->komandan($d)['pangkat_nrp']), ['jc' => 'center']);
 
         // Rata bawah: baris pangkat/NRP Komandan sejajar dengan tepi bawah pas foto (seperti PDF).
-        $x .= $this->tbl([4992, 5020], '<w:tr>' . $this->tc(4992, $kiri, null, null, 'bottom') . $this->tc(5020, $kanan, null, null, 'bottom') . '</w:tr>');
+        $x .= $this->tbl(self::KOLOM_TTD, '<w:tr>' . $this->tc(self::KOLOM_TTD[0], $kiri, null, null, 'bottom') . $this->tc(self::KOLOM_TTD[1], $kanan, null, null, 'bottom') . '</w:tr>');
 
         // Kepada
         $x .= $this->p($this->r('Kepada :'), ['before' => 120, 'after' => 120]);
@@ -155,7 +158,7 @@ class SkhppDocx
             . $this->ttd($d)
             . $this->p($this->r($this->komandan($d)['nama']), ['jc' => 'center'])
             . $this->p($this->r($this->komandan($d)['pangkat_nrp']), ['jc' => 'center']);
-        $x .= $this->tbl([4992, 5020], '<w:tr>' . $this->tc(4992, $this->p('')) . $this->tc(5020, $kanan) . '</w:tr>');
+        $x .= $this->tbl(self::KOLOM_TTD, '<w:tr>' . $this->tc(self::KOLOM_TTD[0], $this->p('')) . $this->tc(self::KOLOM_TTD[1], $kanan) . '</w:tr>');
 
         return $x;
     }
