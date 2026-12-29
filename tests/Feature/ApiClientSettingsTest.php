@@ -175,6 +175,8 @@ class ApiClientSettingsTest extends TestCase
         $this->assertSame('https://admintel.test', Admintel::url());
         $this->actingAs($admin)->get('/settings/integrasi-api')->assertInertia(fn (Assert $p) => $p->where('admintelUrl', 'https://admintel.test'));
         $this->get('/tracking-sc')->assertRedirect('https://admintel.test');
+        // Dari tautan Inertia (halaman login): browser diminta pindah, bukan XHR lintas domain yang diblokir CORS.
+        $this->get('/tracking-sc', ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) \Inertia\Inertia::getVersion()])->assertStatus(409)->assertHeader('X-Inertia-Location', 'https://admintel.test');
         $this->actingAs($admin)->putJson($url, ['url' => 'https://lain.test', 'paksa' => true])->assertOk();
         $this->assertSame('https://lain.test', Admintel::url());
 

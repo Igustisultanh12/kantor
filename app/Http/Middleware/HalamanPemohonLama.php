@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 
 /**
  * Halaman pemohon tanpa login di SINDEN. Setelah alamat ADMINTEL diisi, halaman ini ditutup:
@@ -21,7 +22,8 @@ class HalamanPemohonLama
             return redirect()->away("{$admintel}/foto#" . rawurlencode((string) $request->route('token')));
         }
         if ($request->isMethod('get') && $tujuan === 'beranda') {
-            return redirect()->away($admintel);
+            // Tautan Inertia dibuka lewat XHR: pengalihan biasa ke domain lain diblokir CORS, jadi browser yang diminta pindah.
+            return Inertia::location($admintel);
         }
         abort(410, 'Layanan pemohon sudah pindah ke ADMINTEL.');
     }
