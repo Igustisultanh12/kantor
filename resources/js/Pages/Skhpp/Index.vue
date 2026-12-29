@@ -3,6 +3,9 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import AuditTrailModal from '@/Components/AuditTrailModal.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { fotoSkhppUrl } from '@/Utils/skhppFoto';
+import { dialogWaPemohon } from '@/Utils/waPemohon';
+import { notify } from '@/Utils/dialog';
+import axios from 'axios';
 import { ref, computed } from 'vue';
 import Swal from 'sweetalert2';
 import KoreksiPemohon from '@/Components/KoreksiPemohon.vue';
@@ -257,6 +260,16 @@ const unggahTtdManual = (skhpp) => {
     });
 };
 
+// Perbaiki nomor WhatsApp pemohon dan kirim posisi berkasnya (foto sudah pasti ada di tahap ini).
+const kirimTracking = async (skhpp) => {
+    try {
+        const { data } = await axios.get(route('skhpp.wa', skhpp.id));
+        await dialogWaPemohon({ url: route('skhpp.wa.kirim', skhpp.id), nama: skhpp.nama, noWa: data.no_wa, tracking: true });
+    } catch {
+        notify('Gagal membuka nomor WhatsApp pemohon. Coba lagi.', 'error');
+    }
+};
+
 const rejectSkhpp = (skhpp) => {
     Swal.fire({
         title: 'TOLAK / MINTA REVISI',
@@ -425,7 +438,7 @@ const statusTtd = (s) => {
                                     <p v-if="skhpp.catatan_revisi" class="text-xs text-rose-600 mt-1.5 max-w-[200px] line-clamp-2" :title="skhpp.catatan_revisi">Revisi: {{ skhpp.catatan_revisi }}</p>
                                 </td>
 
-                                <!-- Aksi. Selama menunggu TTD manual hanya tampil PDF, Word, Edit, Unggah TTD, dan Tolak. -->
+                                <!-- Aksi. Selama menunggu TTD manual hanya tampil PDF, Word, Tracking WA, Edit, Unggah TTD, dan Tolak. -->
                                 <td class="py-4 px-5">
                                     <div class="flex flex-wrap items-center justify-end gap-1.5">
                                         <button v-if="isCommander && skhpp.status !== 'approved' && !menungguTtdManual(skhpp)" type="button" :class="aksiUtama" title="Setujui & TTD QR Komandan" @click="approveSkhpp(skhpp)">TTD Komandan</button>
@@ -436,6 +449,7 @@ const statusTtd = (s) => {
                                         <a v-if="skhpp.has_signed_file" :href="route('skhpp.ttd-manual.berkas', skhpp.id)" target="_blank" rel="noopener" :class="aksiBiasa" title="Buka SKHPP bertanda tangan yang diunggah">Berkas TTD</a>
                                         <a :href="route('skhpp.export-pdf', skhpp.id)" target="_blank" rel="noopener" :class="aksiBiasa" title="Buka PDF">PDF</a>
                                         <a :href="route('skhpp.export-docx', skhpp.id)" :class="aksiBiasa" title="Unduh naskah Word (.docx) yang bisa disunting">Word</a>
+                                        <button type="button" :class="aksiBiasa" title="Kirim posisi berkas ke WhatsApp pemohon, atau perbaiki nomornya" @click="kirimTracking(skhpp)">Tracking WA</button>
                                         <template v-if="isAdmin && !menungguTtdManual(skhpp)">
                                             <button type="button" :class="aksiBiasa" title="Atur / loncati nomor urut SKHPP (khusus Admin)" @click="changeNomorSkhpp(skhpp)">Atur nomor</button>
                                             <button type="button" :class="aksiBiasa" title="Ajukan ulang TTE ke Komandan (khusus Admin)" @click="reSubmitTte(skhpp)">TTE ulang</button>

@@ -642,6 +642,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/skhpp/{id}/export-pdf', [SkhppController::class, 'exportPdf'])->name('skhpp.export-pdf');
     Route::get('/skhpp/{id}/export-docx', [SkhppController::class, 'exportDocx'])->name('skhpp.export-docx');
     Route::get('/skhpp/{id}/edit', [SkhppController::class, 'edit'])->name('skhpp.edit');
+    // Nomor WhatsApp pemohon dan kirim posisi berkas (tracking)
+    Route::get('/skhpp/{skhpp}/wa', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'nomorWaSkhpp'])->whereNumber('skhpp')->name('skhpp.wa');
+    Route::post('/skhpp/{skhpp}/wa', [\App\Http\Controllers\SkhppPhotoRequestController::class, 'kirimWaSkhpp'])->whereNumber('skhpp')->middleware('throttle:10,1')->name('skhpp.wa.kirim');
     Route::post('/skhpp/{id}/update', [SkhppController::class, 'update'])->name('skhpp.update');
     Route::post('/skhpp/{id}/approve', [SkhppController::class, 'approve'])->name('skhpp.approve');
     Route::post('/skhpp/{id}/reject', [SkhppController::class, 'reject'])->name('skhpp.reject');

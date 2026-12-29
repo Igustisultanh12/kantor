@@ -80,16 +80,56 @@ class TrackingSc
         $sebelum = ScSubmission::count();
         $adaSkhpp = ScSubmission::whereNotNull('skhpp_id')->pluck('skhpp_id')->flip();
         Skhpp::whereIn('status', ['approved', 'pending', 'rejected'])->orderBy('id')->get()->reject(fn ($s) => $adaSkhpp->has($s->id))
-            ->each(fn (Skhpp $s) => match ($s->status) {
-                'approved' => self::skhppTerbit($s, (string) $s->nomor_skhpp),
-                'pending' => self::skhppDiajukan($s),
-                'rejected' => self::skhppDirevisi($s),
-            });
+            ->each(fn (Skhpp $s) => self::ikuti($s));
         $adaFoto = ScSubmission::whereNotNull('skhpp_photo_request_id')->pluck('skhpp_photo_request_id')->flip();
         SkhppPhotoRequest::whereIn('status', SkhppPhotoRequest::STATUS_TERBUKA)->orderBy('id')->get()->reject(fn ($r) => $adaFoto->has($r->id))
             ->each(fn (SkhppPhotoRequest $r) => $r->status === 'foto_diterima' ? self::fotoDiterima($r) : self::linkFotoDibuat($r));
 
         return ScSubmission::count() - $sebelum;
+    }
+
+    /** Berkas tracking milik SKHPP; SKHPP lama yang belum masuk tracking didaftarkan dulu. */
+    public static function berkasSkhpp(Skhpp $s): ?ScSubmission
+    {
+        $cari = fn () => ScSubmission::where('skhpp_id', $s->id)->first();
+        if ($sc = $cari()) {
+            return $sc;
+        }
+        self::ikuti($s);
+
+        return $cari();
+    }
+
+    /** Berkas tracking milik permintaan foto yang fotonya sudah masuk. */
+    public static function berkasFoto(SkhppPhotoRequest $r): ?ScSubmission
+    {
+        $cari = fn () => ScSubmission::where('skhpp_photo_request_id', $r->id)->first();
+        if ($sc = $cari()) {
+            return $sc;
+        }
+        self::fotoDiterima($r);
+
+        return $cari();
+    }
+
+    /** Nomor WhatsApp diperbaiki petugas: pemberitahuan tahap berikutnya harus ke nomor yang baru. */
+    public static function nomorDiubah(SkhppPhotoRequest $r): void
+    {
+        try {
+            ScSubmission::where('skhpp_photo_request_id', $r->id)->first()?->update(['phone' => $r->no_wa]);
+        } catch (\Throwable $e) {
+            Log::warning('Nomor WhatsApp di Tracking SC gagal diperbarui: ' . $e->getMessage());
+        }
+    }
+
+    private static function ikuti(Skhpp $s): void
+    {
+        match ($s->status) {
+            'approved' => self::skhppTerbit($s, (string) $s->nomor_skhpp),
+            'pending' => self::skhppDiajukan($s),
+            'rejected' => self::skhppDirevisi($s),
+            default => null,
+        };
     }
 
     private static function jalankan(?SkhppPhotoRequest $foto, ?Skhpp $skhpp, int $tahap, bool $bolehMundur = true, ?string $catatan = null, ?string $nomor = null): void

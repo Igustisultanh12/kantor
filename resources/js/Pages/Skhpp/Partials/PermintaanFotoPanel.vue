@@ -9,6 +9,7 @@ import QrcodeVue from 'qrcode.vue';
 import Swal from 'sweetalert2';
 import { ask, notify } from '@/Utils/dialog';
 import { JENIS_IDENTITAS } from '@/Utils/skhppIdentitas';
+import { dialogWaPemohon } from '@/Utils/waPemohon';
 
 const props = defineProps({
     items: { type: Array, default: () => [] },
@@ -181,21 +182,9 @@ const STATUS_WA = {
 };
 const statusWa = (item) => STATUS_WA[item.wa_status] || ['WhatsApp belum dikirim', 'text-slate-500'];
 const kirimWa = async (item) => {
-    const { value } = await Swal.fire({
-        title: 'Kirim petunjuk lewat WhatsApp', text: `Petunjuk mengunggah foto dikirim ke ${item.nama}.`,
-        input: 'tel', inputLabel: 'Nomor WhatsApp pemohon', inputValue: item.no_wa || '', inputPlaceholder: '081234567890', showCancelButton: true,
-        confirmButtonText: 'Kirim', cancelButtonText: 'Batal', confirmButtonColor: '#059669', showLoaderOnConfirm: true,
-        preConfirm: async (no) => {
-            try {
-                return (await axios.post(route('skhpp.photo-requests.wa', item.id), { no_wa: no })).data;
-            } catch (e) {
-                return Swal.showValidationMessage(pesanGagal(e, 'Gagal mengirim WhatsApp.'));
-            }
-        },
-    });
-    if (!value) return;
-    if (qr.value?.id === value.id) qr.value = value;
-    notify('Petunjuk sedang dikirim ke WhatsApp pemohon.', 'success');
+    const data = await dialogWaPemohon({ url: route('skhpp.photo-requests.wa', item.id), nama: item.nama, noWa: item.no_wa, tracking: item.status === 'foto_diterima' });
+    if (!data) return;
+    if (qr.value?.id === data.id) qr.value = data;
     muatUlangDaftar();
 };
 
@@ -255,6 +244,7 @@ const adaItem = computed(() => props.items.length > 0);
                     </div>
                     <span class="shrink-0 px-2 py-0.5 rounded-full border text-[11px] font-semibold" :class="warnaStatus(item)">{{ labelStatus(item) }}</span>
                 </div>
+                <p class="text-[11px] text-slate-600">WhatsApp: {{ item.no_wa || 'belum diisi' }} <button type="button" class="font-semibold text-blue-700 underline cursor-pointer" :aria-label="`Ubah nomor WhatsApp ${item.nama}`" @click="kirimWa(item)">{{ item.no_wa ? 'Ubah' : 'Isi' }}</button></p>
                 <p v-if="item.status === 'menunggu_foto'" class="text-[11px] font-semibold" :class="statusWa(item)[1]">{{ statusWa(item)[0] }}</p>
                 <div v-if="item.foto_1_url" class="flex gap-2">
                     <img :src="item.foto_1_url" :alt="`${item.label_foto.foto_1} ${item.nama}`" class="w-16 h-20 object-cover rounded-lg border border-slate-200" />
@@ -264,7 +254,7 @@ const adaItem = computed(() => props.items.length > 0);
                     <button v-if="item.link" type="button" @click="tampilkanQr(item)" :class="tombolKecil" class="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">Tampilkan QR</button>
                     <button v-if="item.status === 'foto_diterima'" type="button" @click="fotoUlang(item)" :class="tombolKecil" class="bg-amber-50 hover:bg-amber-100 text-amber-700">Minta foto ulang</button>
                     <button v-else type="button" @click="linkBaru(item)" :class="tombolKecil" class="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">Buat link baru</button>
-                    <button v-if="item.status === 'menunggu_foto'" type="button" @click="kirimWa(item)" :class="tombolKecil" class="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">Kirim WA</button>
+                    <button type="button" @click="kirimWa(item)" :class="tombolKecil" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700">{{ item.status === 'foto_diterima' ? 'Kirim tracking WA' : 'Kirim WA minta foto' }}</button>
                     <button type="button" @click="mulaiUnggah(item)" :class="tombolKecil" class="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">{{ item.status === 'foto_diterima' ? 'Unggah ulang (petugas)' : 'Unggah foto sendiri' }}</button>
                     <button type="button" @click="lanjutkan(item)" :class="tombolKecil" class="bg-blue-600 hover:bg-blue-700 text-white">Lanjutkan ke SKHPP</button>
                     <button type="button" @click="batalkan(item)" :class="tombolKecil" class="text-rose-600 hover:bg-rose-50">Batalkan</button>

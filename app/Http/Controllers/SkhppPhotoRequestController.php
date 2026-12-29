@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ScSubmission;
+use App\Models\Skhpp;
 use App\Models\SkhppPhotoRequest;
 use App\Support\AksesPemohon;
 use App\Support\IdentitasPemohon;
 use App\Support\SkhppFoto;
 use App\Support\TrackingSc;
+use App\Support\TrackingWa;
 use App\Support\UndanganFotoWa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -103,17 +106,65 @@ class SkhppPhotoRequestController extends Controller
         return response()->json($photoRequest->fresh()->toPetugasArray());
     }
 
-    /** Kirim (ulang) petunjuk WhatsApp; nomornya bisa diisi atau diperbaiki di sini. */
+    /**
+     * Perbaiki nomor WhatsApp pemohon dan (kecuali kirim = false) kirim pesannya: petunjuk mengunggah foto selama
+     * foto belum ada, posisi berkas (tracking) bila foto sudah masuk.
+     */
     public function kirimWa(Request $request, SkhppPhotoRequest $photoRequest): JsonResponse
     {
-        $no = $request->validate(['no_wa' => ['required', ...self::ATURAN_WA]], self::PESAN_WA + ['no_wa.required' => 'Isi nomor WhatsApp pemohon.'])['no_wa'];
-        $this->terkunci($photoRequest, function (SkhppPhotoRequest $r) use ($no) {
-            abort_if($r->status !== 'menunggu_foto', 422, 'Foto pemohon sudah diterima.');
-            $r->forceFill(['no_wa' => trim($no)])->save();
+        [$no, $kirim] = $this->isianWa($request);
+        $this->terkunci($photoRequest, function (SkhppPhotoRequest $r) use ($no, $kirim) {
+            $r->forceFill(['no_wa' => $no])->save();
+            if ($kirim && $r->status === 'menunggu_foto' && !$r->linkTerbuka()) {
+                $r->issueLink(); // link kedaluwarsa: jangan kirim petunjuk tanpa link yang berlaku
+            }
         });
-        UndanganFotoWa::kirim($photoRequest->fresh());
+        $r = $photoRequest->fresh();
+        TrackingSc::nomorDiubah($r);
 
-        return response()->json($photoRequest->fresh()->toPetugasArray());
+        $hasil = null; // petunjuk foto dikirim setelah respons; hasilnya dibaca panel lewat wa_status
+        if ($kirim && $r->status === 'menunggu_foto') {
+            UndanganFotoWa::kirim($r);
+        } elseif ($kirim) {
+            $hasil = $this->kirimTracking(TrackingSc::berkasFoto($r));
+        }
+
+        return response()->json([...$r->fresh()->toPetugasArray(), 'wa_hasil' => $hasil]);
+    }
+
+    /** Nomor WhatsApp pemohon dari SKHPP yang sudah dibuat. */
+    public function nomorWaSkhpp(Skhpp $skhpp): JsonResponse
+    {
+        return response()->json(['no_wa' => ScSubmission::where('skhpp_id', $skhpp->id)->value('phone')
+            ?: SkhppPhotoRequest::where('skhpp_id', $skhpp->id)->first()?->no_wa]);
+    }
+
+    /** Seperti kirimWa(), untuk SKHPP yang sudah dibuat: fotonya pasti ada, jadi selalu tracking. */
+    public function kirimWaSkhpp(Request $request, Skhpp $skhpp): JsonResponse
+    {
+        [$no, $kirim] = $this->isianWa($request);
+        $sc = TrackingSc::berkasSkhpp($skhpp);
+        abort_if(!$sc, 422, 'Berkas ini belum ada di Tracking SC, jadi nomor belum bisa disimpan.');
+        $sc->update(['phone' => $no]);
+        SkhppPhotoRequest::where('skhpp_id', $skhpp->id)->first()?->update(['no_wa' => $no]);
+
+        return response()->json(['no_wa' => $no, 'wa_hasil' => $kirim ? $this->kirimTracking($sc) : null]);
+    }
+
+    /** @return array{string, bool} nomor dan apakah pesannya dikirim */
+    private function isianWa(Request $request): array
+    {
+        $data = $request->validate(['no_wa' => ['required', ...self::ATURAN_WA], 'kirim' => 'sometimes|boolean'],
+            self::PESAN_WA + ['no_wa.required' => 'Isi nomor WhatsApp pemohon.']);
+
+        return [trim($data['no_wa']), $request->boolean('kirim', true)];
+    }
+
+    private function kirimTracking(?ScSubmission $sc): string
+    {
+        abort_if(!$sc, 422, 'Nomor tersimpan, tetapi berkas ini belum ada di Tracking SC sehingga pesan tidak dikirim.');
+
+        return TrackingWa::kirim($sc);
     }
 
     /** Petugas melewati QR dan mengunggah foto sendiri. */

@@ -174,6 +174,73 @@ class TrackingScOtomatisTest extends TestCase
         $this->assertSame(['perusahaan', 'nik'], [ScSubmission::firstOrFail()->kategori_sc, ScSubmission::firstOrFail()->identifier_type]);
     }
 
+    /** Isi pesan WhatsApp yang dikirim ke satu nomor. */
+    private function pesanKe(string $nomor): string
+    {
+        return \Illuminate\Support\Facades\Http::recorded(fn ($r) => str_contains($r->url(), ':3000/send') && $r['number'] === $nomor)
+            ->map(fn ($p) => $p[0]['msg'])->implode("\n=====\n");
+    }
+
+    public function test_whatsapp_button_follows_photo_and_number_can_be_corrected(): void
+    {
+        // Tanpa nomor di awal: di tes, antrean afterResponse lama ikut terulang dan mengaburkan pesan berikutnya.
+        $r = $this->mintaFoto(['no_wa' => null]);
+        $url = "/skhpp/permintaan-foto/{$r->id}/kirim-wa";
+
+        // Simpan nomor saja: tidak ada pesan, Tracking SC ikut memakai nomor baru.
+        $this->postJson($url, ['no_wa' => '081200000001', 'kirim' => false])->assertOk()->assertJsonPath('no_wa', '081200000001');
+        $this->assertSame('', $this->pesanKe('6281200000001'));
+        $this->assertSame('081200000001', ScSubmission::firstOrFail()->phone);
+
+        // Foto sudah ada: tracking.
+        $this->unggah($r);
+        $this->postJson($url, ['no_wa' => '081200000002'])->assertOk()->assertJsonPath('wa_hasil', 'terkirim');
+        $pesan = $this->pesanKe('6281200000002');
+        $this->assertStringContainsString('Tahap 3 dari 10', $pesan);
+        foreach (['22608', '1990', 'PERMINTAAN PAS FOTO'] as $x) {
+            $this->assertStringNotContainsString($x, $pesan);
+        }
+
+        // Foto belum ada: tombol yang sama mengirim petunjuk foto, dan link yang kedaluwarsa diperbarui.
+        $this->postJson("/skhpp/permintaan-foto/{$r->id}/foto-ulang")->assertOk();
+        $r->fresh()->forceFill(['expires_at' => now()->subHour()])->save();
+        $this->postJson($url, ['no_wa' => '081200000003'])->assertOk()->assertJsonPath('link_kedaluwarsa', false)->assertJsonPath('wa_hasil', null);
+        $pesan = $this->pesanKe('6281200000003');
+        $this->assertStringContainsString('PERMINTAAN PAS FOTO', $pesan);
+        $this->assertStringNotContainsString('Tahap', $pesan);
+    }
+
+    public function test_tracking_whatsapp_from_skhpp_list(): void
+    {
+        $r = $this->mintaFoto();
+        $this->unggah($r);
+        $skhpp = $this->buatSkhpp(['photo_request_id' => $r->id]);
+        $this->getJson("/skhpp/{$skhpp->id}/wa")->assertOk()->assertJsonPath('no_wa', '081234567890');
+        $this->postJson("/skhpp/{$skhpp->id}/wa", ['no_wa' => 'salah'])->assertStatus(422)->assertJsonValidationErrors('no_wa');
+        $this->postJson("/skhpp/{$skhpp->id}/wa", ['no_wa' => '081200000004'])->assertOk()->assertJsonPath('wa_hasil', 'terkirim');
+        $this->assertStringContainsString('Tahap 4 dari 10', $this->pesanKe('6281200000004'));
+
+        // Nomor yang diperbaiki tidak kembali ke nomor lama saat tahap maju.
+        $this->actingAs($this->makeUser(['role' => 'komandan']))->post("/skhpp/{$skhpp->id}/approve")->assertRedirect();
+        $this->assertSame('081200000004', ScSubmission::firstOrFail()->phone);
+        $this->assertSame('081200000004', $r->fresh()->no_wa);
+    }
+
+    public function test_old_skhpp_without_tracking_is_registered_when_whatsapp_is_sent(): void
+    {
+        $skhpp = $this->buatSkhpp(['foto_1' => UploadedFile::fake()->image('f.jpg', 30, 40)]);
+        ScSubmission::query()->delete();
+        $this->getJson("/skhpp/{$skhpp->id}/wa")->assertOk()->assertJsonPath('no_wa', null);
+        $this->postJson("/skhpp/{$skhpp->id}/wa", ['no_wa' => '081200000005', 'kirim' => false])->assertOk()->assertJsonPath('wa_hasil', null);
+        $this->assertSame(4, $this->tahap());
+        $this->assertSame('081200000005', ScSubmission::firstOrFail()->phone);
+        $this->assertSame('', $this->pesanKe('6281200000005'));
+
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $this->getJson("/skhpp/{$skhpp->id}/wa")->assertUnauthorized();
+    }
+
     public function test_sync_button_adds_running_files_once(): void
     {
         $r = $this->mintaFoto();
