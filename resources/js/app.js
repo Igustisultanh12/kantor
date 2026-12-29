@@ -8,6 +8,7 @@ import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
+import { aksesDitolak } from './Utils/dialog';
 import { installGlobalPress, installClickBurst, vReveal, vLift, vPress } from './motion';
 
 // Efek tekan bergaya spring + riak klik untuk semua tombol/tautan (Framer Motion).
@@ -25,6 +26,16 @@ const hapusDrafSaatKeluar = (page) => {
     } catch { /* penyimpanan browser tidak tersedia */ }
 };
 router.on('navigate', (event) => hapusDrafSaatKeluar(event.detail.page));
+
+// Akses ditolak saat berpindah halaman atau menekan tombol: SweetAlert di halaman yang sama, bukan jendela error.
+router.on('invalid', (event) => {
+    const { status, data } = event.detail.response;
+    if (status !== 403) return;
+    event.preventDefault();
+    let pesan;
+    try { pesan = (typeof data === 'string' ? JSON.parse(data) : data)?.message; } catch { /* bukan JSON */ }
+    aksesDitolak(pesan || 'Anda tidak memiliki akses ke halaman atau tindakan ini.');
+});
 
 createInertiaApp({
     title: (title) => title ? `${title} - ${appName}` : appName,

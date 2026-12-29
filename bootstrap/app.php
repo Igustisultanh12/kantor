@@ -80,5 +80,21 @@ return Application::configure(basePath: dirname(__DIR__))
 
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // 403 untuk personel yang login tampil sebagai SweetAlert, bukan halaman error bawaan. Status tetap 403;
+        // API, gambar, dan bingkai (iframe) tidak diubah.
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpException $e, \Illuminate\Http\Request $request) {
+            if ($e->getStatusCode() !== 403 || $request->is('api/*') || !$request->user()) {
+                return null;
+            }
+            $pesan = in_array($e->getMessage(), ['', 'This action is unauthorized.'], true) ? 'Anda tidak memiliki akses ke halaman atau tindakan ini.' : $e->getMessage();
+            if ($request->header('X-Inertia')) {
+                return response()->json(['message' => $pesan], 403); // ditangkap router.on('invalid') di app.js
+            }
+            if (!str_contains((string) $request->header('Accept'), 'text/html') || $request->header('Sec-Fetch-Dest') === 'iframe') {
+                return null;
+            }
+
+            // rescue: bila halamannya gagal dibuat (mis. aset belum di-build), tetap 403 bawaan, bukan 500.
+            return rescue(fn () => \Inertia\Inertia::render('AksesDitolak', ['pesan' => $pesan])->toResponse($request)->setStatusCode(403));
+        });
     })->create();

@@ -24,6 +24,11 @@ export function notify(message, icon = null) {
     return Swal.fire({ icon: kind, title: kind === 'error' ? 'Gagal' : kind === 'warning' ? 'Perhatian' : 'Informasi', text });
 }
 
+/** Akses ditolak (403). */
+export function aksesDitolak(message, confirmText = 'Mengerti') {
+    return Swal.fire({ icon: 'error', title: 'Akses ditolak', text: clean(message), confirmButtonText: confirmText, confirmButtonColor: '#2563eb' });
+}
+
 /** Konfirmasi. Resolve true bila pengguna menekan tombol konfirmasi. */
 export async function ask(message, { confirmText = null, danger = null } = {}) {
     const text = clean(message);
