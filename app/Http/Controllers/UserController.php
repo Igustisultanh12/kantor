@@ -121,7 +121,7 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'pangkat' => 'required|string',
             'nrp' => 'required|string|unique:users,nrp',
-            'phone' => 'required|string|unique:users,phone',
+            'phone' => ['required', 'string', User::nomorBelumDipakai()],
             'email' => 'required|email|unique:users,email',
             'role' => 'required|string|in:admin,komandan,wadan,pasops,danunit1,danunit2,danunitteknis,kaurmintel,paurset,staf,personel,anggotasintel'
         ]);
@@ -228,12 +228,7 @@ class UserController extends Controller
         $identifier = trim($request->nrp);
         $token = trim($request->token);
 
-        $user = User::where('activation_token', $token)
-                    ->where(function($q) use ($identifier) {
-                        $q->where('nrp', $identifier)
-                          ->orWhere('email', $identifier);
-                    })
-                    ->first();
+        $user = User::untukAktivasi($identifier, $token);
 
         if (!$user) {
             throw ValidationException::withMessages([

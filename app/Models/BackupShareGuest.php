@@ -28,6 +28,7 @@ class BackupShareGuest extends Model
     ];
 
     protected $casts = [
+        'whatsapp' => \App\Casts\Rahasia::class,
         'accessed_at' => 'datetime',
         'expires_at' => 'datetime',
     ];
@@ -54,7 +55,7 @@ class BackupShareGuest extends Model
                     $table->string('pangkat', 100)->nullable();
                     $table->string('nama', 150)->index();
                     $table->string('satuan', 150)->index();
-                    $table->string('whatsapp', 30)->nullable();
+                    $table->text('whatsapp')->nullable();
                     $table->string('ip_address', 45)->nullable();
                     $table->text('user_agent')->nullable();
                     $table->timestamp('accessed_at')->nullable()->index();
@@ -69,7 +70,7 @@ class BackupShareGuest extends Model
                 }
                 if (!Schema::hasColumn('backup_share_guests', 'whatsapp')) {
                     Schema::table('backup_share_guests', function (Blueprint $table) {
-                        $table->string('whatsapp', 30)->nullable()->after('satuan');
+                        $table->text('whatsapp')->nullable()->after('satuan');
                     });
                 }
                 if (!Schema::hasColumn('backup_share_guests', 'expires_at')) {

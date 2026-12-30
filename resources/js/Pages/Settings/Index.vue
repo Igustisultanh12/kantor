@@ -234,7 +234,7 @@ const copyCallbackUrl = async () => {
 
 const logoPreview = ref(props.settings.agency_logo ? '/storage/' + props.settings.agency_logo : null);
 const bgPreview = ref(props.settings.login_background ? '/storage/' + props.settings.login_background : null);
-const signaturePreview = ref(props.settings.commander_signature ? '/storage/' + props.settings.commander_signature : null);
+const signaturePreview = ref(props.settings.commander_signature ? '/berkas?p=' + encodeURIComponent(props.settings.commander_signature) : null);
 const faviconPreview = ref(props.settings.favicon ? '/storage/' + props.settings.favicon : null);
 
 const handleLogoChange = (e) => {

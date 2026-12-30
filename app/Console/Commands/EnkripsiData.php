@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Casts\Rahasia;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/** Enkripsi data pribadi & rahasia lama yang masih tersimpan sebagai teks biasa di database. */
+class EnkripsiData extends Command
+{
+    public const KOLOM = [
+        'users' => ['phone', 'birth_date', 'activation_token', 'reset_token'],
+        'personnels' => ['phone', 'birth_date'],
+        'skhpps' => ['nik', 'tanggal_lahir'],
+        'sc_submissions' => ['identifier_number', 'tanggal_lahir', 'phone'],
+        'applicants' => ['nomor_identitas', 'no_wa'],
+        'submissions' => ['answers_json'],
+        'soldier_violations' => ['case_description', 'case_development', 'lampiran_berkas'],
+        'backup_shares' => ['pin'],
+        'backup_share_guests' => ['whatsapp'],
+        'backup_share_access_logs' => ['whatsapp'],
+    ];
+
+    protected $signature = 'data:enkripsi
+        {--simpan : Kerjakan sungguhan; tanpa opsi ini hanya pratinjau}
+        {--balik : Kembalikan ke teks biasa (hanya untuk membatalkan pemasangan)}';
+
+    protected $description = 'Enkripsi data pribadi lama di database (NIK, nomor HP, tanggal lahir, uraian pelanggaran, PIN, token)';
+
+    public function handle(): int
+    {
+        $simpan = (bool) $this->option('simpan');
+        $balik = (bool) $this->option('balik');
+        $baris = [];
+        $gagal = 0;
+
+        foreach (self::KOLOM as $tabel => $semuaKolom) {
+            foreach ($semuaKolom as $kolom) {
+                if (!Schema::hasTable($tabel) || !Schema::hasColumn($tabel, $kolom)) {
+                    continue;
+                }
+                if ($simpan && !$balik && !in_array(Schema::getColumnType($tabel, $kolom), ['varchar', 'text', 'mediumtext', 'longtext'], true)) {
+                    $this->error("{$tabel}.{$kolom} belum siap. Jalankan dulu: php artisan migrate");
+                    return self::FAILURE;
+                }
+                $perlu = $selesai = 0;
+                DB::table($tabel)->select(['id', $kolom])->whereNotNull($kolom)->where($kolom, '!=', '')
+                    ->chunkById(500, function ($potong) use ($tabel, $kolom, $simpan, $balik, &$perlu, &$selesai, &$gagal) {
+                        foreach ($potong as $b) {
+                            $lama = (string) $b->{$kolom};
+                            if (Rahasia::terkunci($lama) !== $balik) {
+                                continue;
+                            }
+                            $perlu++;
+                            if (!$simpan) {
+                                continue;
+                            }
+                            try {
+                                $baru = $balik ? Rahasia::buka($lama) : Rahasia::kunci($lama);
+                                if (!$balik && Rahasia::buka($baru) !== $lama) {
+                                    throw new \RuntimeException('hasil enkripsi tidak bisa dibuka kembali');
+                                }
+                                // Syarat nilai lama: perubahan pengguna di sela proses tidak tertimpa.
+                                $selesai += DB::table($tabel)->where('id', $b->id)->where($kolom, $lama)->update([$kolom => $baru]);
+                            } catch (\Throwable $e) {
+                                $gagal++;
+                                // Pesan error database bisa memuat isi datanya, jadi hanya jenisnya yang ditampilkan.
+                                $this->error("{$tabel}.{$kolom} id {$b->id}: " . class_basename($e));
+                            }
+                        }
+                    });
+                $baris[] = [$tabel, $kolom, $perlu, $selesai];
+            }
+        }
+
+        $this->table(['Tabel', 'Kolom', $balik ? 'Masih terenkripsi' : 'Masih teks biasa', 'Diubah'], $baris);
+        $this->info($simpan ? "Selesai. Gagal: {$gagal}." : 'Pratinjau saja, belum ada yang diubah. Jalankan lagi dengan --simpan.');
+
+        return $gagal === 0 ? self::SUCCESS : self::FAILURE;
+    }
+}

@@ -320,6 +320,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile/devices/{kind}/{id}', [\App\Http\Controllers\DeviceSessionController::class, 'destroy'])->where('kind', 'web|android')->middleware('throttle:30,1')->name('profile.devices.destroy');
 
     // Manajemen Surat-Menyurat
+    // Berkas sensitif terenkripsi; hak akses dicek per berkas di BerkasRahasia::bolehBuka.
+    Route::get('/berkas', [\App\Http\Controllers\BerkasRahasiaController::class, 'show'])->name('berkas.rahasia');
     Route::get('/letters/{letter}/file', [LetterController::class, 'file'])->middleware('perm:letters.view')->name('letters.file');
     // Surat masuk bernomor agenda + disposisi wajib (didaftarkan sebelum resource agar tidak tertangkap letters/{letter}).
     Route::get('/letters/incoming/next-number', [\App\Http\Controllers\LetterDispositionController::class, 'nextNumber'])->middleware('perm:letters.create')->name('letters.incoming.next-number');

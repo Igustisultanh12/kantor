@@ -54,13 +54,15 @@ class FileHandlingTest extends TestCase
     public function test_violation_upload_extension_comes_from_content_not_client_name(): void
     {
         Storage::fake('public');
+        Storage::fake('local');
         $poly = $this->realFile('poc.html', "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n" . str_repeat("% pad\n", 50) . "<html><script>alert(1)</script></html>\n%%EOF\n");
         $this->actingAs($this->makeUser())->post('/soldier-violations', [
             'nama' => 'X', 'nrp' => 'N1', 'pangkat' => 'P', 'jabatan' => 'J', 'satuan' => 'S', 'kasus' => 'K',
             'tmt' => '2026-11-01', 'perkembangan_kasus' => 'awal', 'status' => 'PROSES', 'lampiran' => [$poly],
         ])->assertSessionHasNoErrors();
 
-        $files = Storage::disk('public')->files('pelanggaran/lampiran');
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $files = Storage::disk('local')->files('pelanggaran/lampiran');
         $this->assertCount(1, $files);
         $this->assertStringEndsWith('.pdf', $files[0]);
         $this->assertStringNotContainsString('.html', $files[0]);

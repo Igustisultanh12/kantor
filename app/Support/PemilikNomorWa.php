@@ -31,11 +31,10 @@ class PemilikNomorWa
             if (!Schema::hasTable($tabel)) {
                 continue;
             }
-            // Nomor di tabel bisa ditulis 0812-3456 789 atau +62812...; samakan dulu sebelum dibandingkan.
-            $polos = "REPLACE(REPLACE(REPLACE(REPLACE({$kolom}, ' ', ''), '-', ''), '.', ''), '+', '')";
-            $baris = DB::table($tabel)->whereRaw("{$polos} LIKE ?", ['%' . $inti])->orderByDesc('id')->limit(20)->get();
-            foreach ($baris as $b) {
-                if (self::inti($b->{$kolom}) === $inti) {
+            // Nomor tersimpan terenkripsi, jadi tidak bisa dicari lewat SQL.
+            // shortcut: membuka semua nomor di tabel; tambah kolom hash nomor bila isinya sudah puluhan ribu.
+            foreach (DB::table($tabel)->whereNotNull($kolom)->orderByDesc('id')->select(array_filter(['id', $kolom, $nama, $pangkat]))->cursor() as $b) {
+                if (self::inti(self::buka($b->{$kolom})) === $inti) {
                     $hasil[] = ['nama' => trim(($pangkat ? ($b->{$pangkat} ?? '') . ' ' : '') . $b->{$nama}), 'sebagai' => $sebagai];
                 }
             }
@@ -81,7 +80,7 @@ class PemilikNomorWa
         $nomor = collect();
         foreach (self::SUMBER as [$tabel, $kolom, $kolomNama, $pangkat]) {
             if (Schema::hasTable($tabel)) {
-                $nomor = $nomor->merge($cocok(DB::table($tabel)->whereNotNull($kolom), array_filter([$kolomNama, $pangkat]))->pluck($kolom));
+                $nomor = $nomor->merge($cocok(DB::table($tabel)->whereNotNull($kolom), array_filter([$kolomNama, $pangkat]))->pluck($kolom)->map(self::buka(...)));
             }
         }
         if (Schema::hasTable('skhpp_photo_requests') && Schema::hasColumn('skhpp_photo_requests', 'no_wa')) {
@@ -91,6 +90,12 @@ class PemilikNomorWa
 
         return $nomor->map(fn ($n) => self::inti($n))->filter(fn ($n) => strlen($n) >= 7)
             ->unique()->map(fn ($n) => '62' . $n)->values()->all();
+    }
+
+    /** Satu nomor yang rusak tidak boleh menggagalkan seluruh pencarian. */
+    private static function buka(mixed $nomor): ?string
+    {
+        return rescue(fn () => \App\Casts\Rahasia::buka($nomor), null, false);
     }
 
     /** Nomor tanpa awalan 0 / 62 dan tanda baca. */

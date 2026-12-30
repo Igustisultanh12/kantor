@@ -19,4 +19,9 @@ class Personnel extends Model
         'phone',
         'birth_date',
     ];
+
+    protected $casts = [
+        'phone' => \App\Casts\Rahasia::class,
+        'birth_date' => \App\Casts\Rahasia::class . ':tanggal-teks',
+    ];
 }

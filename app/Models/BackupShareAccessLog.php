@@ -33,6 +33,7 @@ class BackupShareAccessLog extends Model
     ];
 
     protected $casts = [
+        'whatsapp' => \App\Casts\Rahasia::class,
         'access_count' => 'integer',
         'first_accessed_at' => 'datetime',
         'last_accessed_at' => 'datetime',
@@ -55,13 +56,21 @@ class BackupShareAccessLog extends Model
             return null;
         }
 
+        $idWa = filled($whatsapp) ? self::idBerwhatsapp($shareId, $whatsapp) : [];
+
         return self::where('backup_share_id', $shareId)->whereNotNull('revoked_at')
-            ->where(function ($q) use ($userId, $whatsapp, $nrp) {
+            ->where(function ($q) use ($userId, $whatsapp, $idWa, $nrp) {
                 $q->when($userId, fn ($w) => $w->orWhere('user_id', $userId))
-                    ->when(filled($whatsapp), fn ($w) => $w->orWhere('whatsapp', $whatsapp))
+                    ->when(filled($whatsapp), fn ($w) => $w->orWhereIntegerInRaw('id', $idWa))
                     ->when($nrp !== '', fn ($w) => $w->orWhere('nrp', $nrp));
             })
             ->latest('revoked_at')->first();
+    }
+
+    /** Nomor tersimpan terenkripsi, jadi dicocokkan di sini, bukan lewat SQL. @return list<int> */
+    private static function idBerwhatsapp(int $shareId, string $whatsapp): array
+    {
+        return \App\Casts\Rahasia::idCocok(self::where('backup_share_id', $shareId), 'whatsapp', fn ($wa) => $wa === $whatsapp);
     }
 
     public function share(): BelongsTo
@@ -90,7 +99,7 @@ class BackupShareAccessLog extends Model
                     $table->string('nama', 150)->index();
                     $table->string('nrp', 50)->nullable()->index();
                     $table->string('satuan', 150)->nullable();
-                    $table->string('whatsapp', 30)->nullable();
+                    $table->text('whatsapp')->nullable();
                     $table->string('ip_address', 45)->nullable()->index();
                     $table->text('user_agent')->nullable();
                     $table->unsignedInteger('access_count')->default(1);
@@ -129,10 +138,11 @@ class BackupShareAccessLog extends Model
             $query->where('user_id', $userId);
         } else {
             // Untuk tamu: cari berdasarkan whatsapp atau nrp atau nama+ip
-            $query->where(function ($q) use ($whatsapp, $nrp, $nama, $ip) {
+            $idWa = !empty($whatsapp) ? self::idBerwhatsapp($shareId, $whatsapp) : [];
+            $query->where(function ($q) use ($whatsapp, $idWa, $nrp, $nama, $ip) {
                 $hasCondition = false;
                 if (!empty($whatsapp)) {
-                    $q->where('whatsapp', $whatsapp);
+                    $q->whereIntegerInRaw('id', $idWa);
                     $hasCondition = true;
                 }
                 if (!empty($nrp) && $nrp !== '-') {

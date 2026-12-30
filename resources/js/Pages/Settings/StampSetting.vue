@@ -77,7 +77,7 @@ const startTest = () => {
                     
                     <div class="mb-8 flex justify-center">
                         <div class="w-48 h-48 bg-slate-50 rounded-full border-4 border-dashed border-indigo-100 flex items-center justify-center overflow-hidden">
-                            <img :src="'/storage/' + currentStamp" class="max-w-full max-h-full object-contain p-4 opacity-80" alt="Stempel Saat Ini">
+                            <img :src="'/berkas?p=' + encodeURIComponent(currentStamp)" class="max-w-full max-h-full object-contain p-4 opacity-80" alt="Stempel Saat Ini">
                         </div>
                     </div>
 
@@ -104,7 +104,7 @@ const startTest = () => {
 
                         <div v-show="isTesting"class="drag-stamp-test absolute z-[100] cursor-move border-2 border-emerald-500 bg-emerald-50/30 backdrop-blur-[1px] shadow-2xl flex items-center justify-center touch-none"
                              :style="{ left: stampPos.x + 'px', top: stampPos.y + 'px', width: stampSize.width + 'px', height: stampSize.height + 'px' }">
-                            <img :src="'/storage/' + currentStamp" class="w-full h-full object-contain pointer-events-none opacity-80" alt="Test Stempel" />
+                            <img :src="'/berkas?p=' + encodeURIComponent(currentStamp)" class="w-full h-full object-contain pointer-events-none opacity-80" alt="Test Stempel" />
                             <div class="absolute -bottom-2 -right-2 w-6 h-6 bg-emerald-600 rounded-full border-2 border-white shadow-lg flex items-center justify-center">
                                 <div class="w-1 h-1 bg-white rounded-full"></div>
                             </div>

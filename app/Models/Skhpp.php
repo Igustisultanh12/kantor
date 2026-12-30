@@ -65,7 +65,8 @@ class Skhpp extends Model
         'has_pengikut' => 'boolean',
         'is_mitra_pks' => 'boolean',
         'nomor_tulis_tangan' => 'boolean',
-        'tanggal_lahir' => 'date:Y-m-d', // tanpa jam: kalau dikirim sebagai UTC, form Edit memundurkannya sehari
+        'nik' => \App\Casts\Rahasia::class,
+        'tanggal_lahir' => \App\Casts\Rahasia::class . ':tanggal', // tanpa jam: kalau dikirim sebagai UTC, form Edit memundurkannya sehari
         'tanggal_skhpp' => 'date',
         'submitted_at' => 'datetime',
         'approved_at' => 'datetime',
@@ -98,7 +99,7 @@ class Skhpp extends Model
     /** Sidik data yang diperiksa: "Sudah benar" hanya berlaku untuk data yang benar-benar dilihat pemohon. */
     public function versiTinjauan(): string
     {
-        return hash('sha256', json_encode(array_map(fn ($k) => (string) $this->getRawOriginal($k), self::KOLOM_TINJAUAN)));
+        return hash('sha256', json_encode(array_map(fn ($k) => (string) \App\Casts\Rahasia::buka($this->getRawOriginal($k)), self::KOLOM_TINJAUAN)));
     }
 
     public function getHasSignedFileAttribute(): bool

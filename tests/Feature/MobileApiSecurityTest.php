@@ -923,6 +923,7 @@ class MobileApiSecurityTest extends TestCase
             }
         }
         \Illuminate\Support\Facades\Storage::fake('public');
+        \Illuminate\Support\Facades\Storage::fake('local');
         Http::fake([
             'api.qrserver.com/*' => Http::response($this->fakeQrPng(), 200, ['Content-Type' => 'image/png']),
             '*' => Http::response('', 200),
@@ -951,7 +952,7 @@ class MobileApiSecurityTest extends TestCase
         $sr->refresh();
         $this->assertSame('approved', $sr->status);
         $this->assertSame(1, (int) $sr->target_page);
-        $signed = \Illuminate\Support\Facades\Storage::disk('public')->get($sr->file_path);
+        $signed = \App\Support\BerkasRahasia::isi($sr->file_path);
         $page1 = $this->stampedPages($signed);
         $this->assertSame(3, $page1['pages']);
         $this->assertSame(1, $page1['draws']);

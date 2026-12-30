@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\TechnicalUnitCash;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Illuminate\Support\Facades\Storage;
 
 class TechnicalUnitCashController extends Controller
 {
@@ -22,28 +21,7 @@ class TechnicalUnitCashController extends Controller
         }
 
         $cashes = TechnicalUnitCash::orderBy('date', 'asc')->orderBy('id', 'asc')->get()->map(function($cash) {
-            $urls = [];
-            $rawPath = $cash->receipt_path;
-            
-            if (!empty($rawPath)) {
-                $decoded = json_decode($rawPath, true);
-                
-                if (is_array($decoded)) {
-                    foreach ($decoded as $path) {
-                        if (!empty($path)) {
-                            $urls[] = [
-                                'url' => asset('storage/' . $path),
-                                'is_pdf' => str_ends_with(strtolower($path), '.pdf')
-                            ];
-                        }
-                    }
-                } else {
-                    $urls[] = [
-                        'url' => asset('storage/' . $rawPath),
-                        'is_pdf' => str_ends_with(strtolower($rawPath), '.pdf')
-                    ];
-                }
-            }
+            $urls = \App\Support\CashReceipts::payload($cash, web: true);
 
             return [
                 'id' => $cash->id,
@@ -84,7 +62,7 @@ class TechnicalUnitCashController extends Controller
         $storedPaths = [];
         if ($request->hasFile('receipt_files')) {
             foreach ($request->file('receipt_files') as $file) {
-                $storedPaths[] = $file->store('receipts_technical_unit', 'public');
+                $storedPaths[] = \App\Support\BerkasRahasia::simpan($file, 'receipts_technical_unit');
             }
         }
 
@@ -121,22 +99,11 @@ class TechnicalUnitCashController extends Controller
         $updateData['date'] = is_string($request->date) ? substr($request->date, 0, 10) : $request->date;
 
         if ($request->hasFile('receipt_files')) {
-            $oldPathRaw = $cash->getRawOriginal('receipt_path') ?? $cash->receipt_path;
-            $oldDecoded = is_string($oldPathRaw) ? json_decode($oldPathRaw, true) : $oldPathRaw;
-
-            if (is_array($oldDecoded)) {
-                foreach ($oldDecoded as $oldFile) {
-                    if ($oldFile && Storage::disk('public')->exists($oldFile)) {
-                        Storage::disk('public')->delete($oldFile);
-                    }
-                }
-            } elseif ($oldPathRaw && Storage::disk('public')->exists($oldPathRaw)) {
-                Storage::disk('public')->delete($oldPathRaw);
-            }
+            \App\Support\CashReceipts::deleteAll($cash);
 
             $newPaths = [];
             foreach ($request->file('receipt_files') as $file) {
-                $newPaths[] = $file->store('receipts_technical_unit', 'public');
+                $newPaths[] = \App\Support\BerkasRahasia::simpan($file, 'receipts_technical_unit');
             }
             $updateData['receipt_path'] = json_encode($newPaths);
         }
@@ -156,18 +123,7 @@ class TechnicalUnitCashController extends Controller
     {
         $cash = TechnicalUnitCash::findOrFail($id);
 
-        $oldPathRaw = $cash->getRawOriginal('receipt_path') ?? $cash->receipt_path;
-        $oldDecoded = is_string($oldPathRaw) ? json_decode($oldPathRaw, true) : $oldPathRaw;
-
-        if (is_array($oldDecoded)) {
-            foreach ($oldDecoded as $oldFile) {
-                if ($oldFile && Storage::disk('public')->exists($oldFile)) {
-                    Storage::disk('public')->delete($oldFile);
-                }
-            }
-        } elseif ($oldPathRaw && Storage::disk('public')->exists($oldPathRaw)) {
-            Storage::disk('public')->delete($oldPathRaw);
-        }
+        \App\Support\CashReceipts::deleteAll($cash);
 
         $cash->delete();
         $this->recalculateBalances();

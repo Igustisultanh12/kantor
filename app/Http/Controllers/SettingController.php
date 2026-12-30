@@ -176,7 +176,7 @@ class SettingController extends Controller
         // 3. Logika Update Tanda Tangan Komandan (Fitur Baru)
         if ($request->hasFile('signature_file')) {
             // Kita simpan dengan nama tetap 'komandan_ttd.png' agar mudah dipanggil sistem
-            $path = $request->file('signature_file')->storeAs('signatures', 'komandan_ttd.png', 'public');
+            \App\Support\BerkasRahasia::simpan($request->file('signature_file'), 'signatures', 'komandan_ttd.png');
             
             // Simpan path-nya ke database dengan key 'commander_signature'
             Setting::updateOrCreate(
@@ -274,7 +274,7 @@ class SettingController extends Controller
         ]);
 
         if ($request->hasFile('stamp_file')) {
-            $path = $request->file('stamp_file')->store('settings', 'public');
+            $path = \App\Support\BerkasRahasia::simpan($request->file('stamp_file'), 'settings');
             
             // Simpan ke database (mengasumsikan tabel settings dengan key-value)
             Setting::updateOrCreate(

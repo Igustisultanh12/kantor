@@ -206,16 +206,25 @@ class AksesPemohon
 
     public function skhpp(): Builder
     {
-        return Skhpp::query()->whereIn('identitas_hash', $this->hash)->whereDate('tanggal_lahir', $this->tanggalLahir ?? '0001-01-01');
+        return Skhpp::query()->whereIn('identitas_hash', $this->hash)
+            ->whereIntegerInRaw('id', self::idLahir(Skhpp::whereIn('identitas_hash', $this->hash), $this->tanggalLahir));
     }
 
     public function sc(): Builder
     {
-        $lahir = $this->tanggalLahir ?? '0001-01-01';
+        $milik = ScSubmission::whereIn('identitas_hash', $this->hash);
+        // Berkas tanpa tanggal lahir memakai tanggal lahir SKHPP yang tertaut.
+        $skhppTertaut = Skhpp::whereIn('id', (clone $milik)->whereNull('tanggal_lahir')->whereNotNull('skhpp_id')->pluck('skhpp_id'));
 
         return ScSubmission::query()->whereIn('identitas_hash', $this->hash)
-            ->where(fn ($q) => $q->whereDate('tanggal_lahir', $lahir)
-                ->orWhere(fn ($q2) => $q2->whereNull('tanggal_lahir')->whereHas('skhpp', fn ($s) => $s->whereDate('tanggal_lahir', $lahir))));
+            ->where(fn ($q) => $q->whereIntegerInRaw('id', self::idLahir($milik, $this->tanggalLahir))
+                ->orWhere(fn ($q2) => $q2->whereNull('tanggal_lahir')->whereIntegerInRaw('skhpp_id', self::idLahir($skhppTertaut, $this->tanggalLahir))));
+    }
+
+    /** Tanggal lahir tersimpan terenkripsi, jadi dicocokkan di sini. @return list<int> */
+    private static function idLahir(Builder $query, ?string $lahir): array
+    {
+        return $lahir === null ? [] : \App\Casts\Rahasia::idCocok($query, 'tanggal_lahir', fn ($t) => hash_equals($lahir, substr($t, 0, 10)));
     }
 
     /** Permintaan foto yang masih terbuka (lewat QR: juga yang baru saja selesai). Tanggal lahirnya terenkripsi, jadi dicocokkan di sini. @return Collection<int, SkhppPhotoRequest> */

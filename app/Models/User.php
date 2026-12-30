@@ -76,7 +76,31 @@ class User extends Authenticatable
             'mfa_enabled' => 'boolean',
             'must_change_password' => 'boolean', // Tambahkan cast agar logika Vue Bapak akurat
             'token_expires_at' => 'datetime',
+            'phone' => \App\Casts\Rahasia::class,
+            'birth_date' => \App\Casts\Rahasia::class . ':tanggal-teks',
+            'activation_token' => \App\Casts\Rahasia::class,
+            'reset_token' => \App\Casts\Rahasia::class,
         ];
+    }
+
+    /** Akun dengan NRP/email dan token aktivasi ini (token tersimpan terenkripsi, jadi dicocokkan di sini). */
+    public static function untukAktivasi(string $identitas, string $token): ?self
+    {
+        return $token === '' ? null : static::whereNotNull('activation_token')
+            ->where(fn ($q) => $q->where('nrp', $identitas)->orWhere('email', $identitas))->get()
+            ->first(fn (self $u) => hash_equals(strtoupper((string) $u->activation_token), strtoupper($token)));
+    }
+
+    /** Aturan validasi pengganti unique:users,phone (nomor tersimpan terenkripsi). */
+    public static function nomorBelumDipakai(?int $kecualiId = null): \Closure
+    {
+        return function (string $kolom, mixed $nilai, \Closure $gagal) use ($kecualiId) {
+            $inti = fn ($n) => preg_replace('/^(62|0)+/', '', preg_replace('/\D/', '', (string) $n));
+            $lain = static::query()->when($kecualiId, fn ($q) => $q->whereKeyNot($kecualiId));
+            if ($inti($nilai) !== '' && \App\Casts\Rahasia::idCocok($lain, 'phone', fn ($n) => $inti($n) === $inti($nilai))) {
+                $gagal('validation.unique')->translate();
+            }
+        };
     }
 
     /**

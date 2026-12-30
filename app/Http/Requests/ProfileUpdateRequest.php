@@ -38,7 +38,7 @@ class ProfileUpdateRequest extends FormRequest
             'nrp'     => ['nullable', 'string', 'max:50', Rule::unique(User::class, 'nrp')->ignore($this->user()->id)],
             // OTP aktif tanpa nomor WhatsApp membuat akun tidak bisa login.
             'phone'   => ['sometimes', Rule::requiredIf((bool) $this->user()->mfa_enabled), 'nullable', 'string', 'max:20',
-                ...($nomorBaru ? ['regex:/^(\+?62|0)8\d{7,12}$/', Rule::unique(User::class, 'phone')->ignore($this->user()->id)] : [])],
+                ...($nomorBaru ? ['regex:/^(\+?62|0)8\d{7,12}$/', User::nomorBelumDipakai($this->user()->id)] : [])],
             'avatar'  => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
             'remove_avatar' => ['nullable', 'boolean'],
         ];

@@ -109,7 +109,7 @@ class IbuBetiAccountController extends Controller
                 'jenis' => $item->jenis,
                 'jumlah' => (float) $item->jumlah,
                 'saldo_berjalan' => $runningBalance,
-                'bukti' => $item->bukti ? asset('storage/' . $item->bukti) : null,
+                'bukti' => $item->bukti ? \App\Support\BerkasRahasia::url($item->bukti) : null,
                 'bukti_path' => $item->bukti,
                 'is_pdf' => $item->bukti ? str_ends_with(strtolower($item->bukti), '.pdf') : false,
                 'petugas_input' => $item->petugas_input,
@@ -163,7 +163,7 @@ class IbuBetiAccountController extends Controller
 
         $buktiPath = null;
         if ($request->hasFile('bukti')) {
-            $buktiPath = $request->file('bukti')->store('ibu_beti_receipts', 'public');
+            $buktiPath = \App\Support\BerkasRahasia::simpan($request->file('bukti'), 'ibu_beti_receipts');
         }
 
         $account = IbuBetiAccount::create([
@@ -214,10 +214,8 @@ class IbuBetiAccountController extends Controller
 
         if ($request->hasFile('bukti')) {
             // Hapus bukti lama jika ada
-            if ($item->bukti && Storage::disk('public')->exists($item->bukti)) {
-                Storage::disk('public')->delete($item->bukti);
-            }
-            $updateData['bukti'] = $request->file('bukti')->store('ibu_beti_receipts', 'public');
+            \App\Support\BerkasRahasia::hapus($item->bukti);
+            $updateData['bukti'] = \App\Support\BerkasRahasia::simpan($request->file('bukti'), 'ibu_beti_receipts');
         }
 
         $item->update($updateData);
@@ -243,9 +241,7 @@ class IbuBetiAccountController extends Controller
 
         $item = IbuBetiAccount::findOrFail($id);
 
-        if ($item->bukti && Storage::disk('public')->exists($item->bukti)) {
-            Storage::disk('public')->delete($item->bukti);
-        }
+        \App\Support\BerkasRahasia::hapus($item->bukti);
 
         $keterangan = $item->keterangan;
         $jumlah = $item->jumlah;

@@ -88,17 +88,12 @@ class ScSubmissionController extends Controller
 
         if ($request->filled('search')) {
             $search = trim($request->search);
-            $cleanSearch = preg_replace('/[^A-Za-z0-9]/', '', $search);
-            $query->where(function ($q) use ($search, $cleanSearch) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama', 'like', "%{$search}%")
-                  ->orWhere('identifier_number', 'like', "%{$search}%")
+                  ->orWhereIntegerInRaw('id', \App\Models\ScSubmission::idBernomor($search))
                   ->orWhere('tracking_code', 'like', "%{$search}%")
                   ->orWhere('kesatuan', 'like', "%{$search}%")
                   ->orWhere('keperluan', 'like', "%{$search}%");
-
-                if (!empty($cleanSearch)) {
-                    $q->orWhereRaw("REPLACE(REPLACE(REPLACE(identifier_number, ' ', ''), '-', ''), '/', '') LIKE ?", ["%{$cleanSearch}%"]);
-                }
 
                 if (Schema::hasColumn('sc_submissions', 'nomor_sc')) {
                     $q->orWhere('nomor_sc', 'like', "%{$search}%");
@@ -682,17 +677,12 @@ class ScSubmissionController extends Controller
 
         if ($request->filled('search')) {
             $search = trim($request->search);
-            $cleanSearch = preg_replace('/[^A-Za-z0-9]/', '', $search);
-            $query->where(function ($q) use ($search, $cleanSearch) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama', 'like', "%{$search}%")
-                  ->orWhere('identifier_number', 'like', "%{$search}%")
+                  ->orWhereIntegerInRaw('id', \App\Models\ScSubmission::idBernomor($search))
                   ->orWhere('tracking_code', 'like', "%{$search}%")
                   ->orWhere('kesatuan', 'like', "%{$search}%")
                   ->orWhere('keperluan', 'like', "%{$search}%");
-
-                if (!empty($cleanSearch)) {
-                    $q->orWhereRaw("REPLACE(REPLACE(REPLACE(identifier_number, ' ', ''), '-', ''), '/', '') LIKE ?", ["%{$cleanSearch}%"]);
-                }
 
                 if (Schema::hasColumn('sc_submissions', 'nomor_sc')) {
                     $q->orWhere('nomor_sc', 'like', "%{$search}%");

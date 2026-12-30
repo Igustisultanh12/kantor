@@ -4,12 +4,11 @@ namespace App\Support;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Lampiran struk/nota transaksi kas (Buku Kas & Kas Unit Teknis).
  * Format penyimpanan sama dengan web (CashController/TechnicalUnitCashController):
- * kolom `receipt_path` berisi JSON array path di disk `public`, atau string tunggal (data lama).
+ * kolom `receipt_path` berisi JSON array path (berkasnya di BerkasRahasia), atau string tunggal (data lama).
  */
 class CashReceipts
 {
@@ -36,12 +35,12 @@ class CashReceipts
         return array_values(array_filter(array_map('strval', $list), fn ($p) => $p !== ''));
     }
 
-    /** Data lampiran yang aman dikirim ke aplikasi. */
-    public static function payload(Model $cash): array
+    /** Data lampiran untuk aplikasi Android (tautan bertanda tangan) atau halaman web ($web: wajib login). */
+    public static function payload(Model $cash, bool $web = false): array
     {
         return array_map(fn (string $path) => [
             'path' => $path,
-            'url' => asset('storage/' . $path),
+            'url' => $web ? BerkasRahasia::url($path) : BerkasRahasia::urlTertanda($path),
             'name' => basename($path),
             'is_pdf' => str_ends_with(strtolower($path), '.pdf'),
         ], self::paths($cash));
@@ -65,14 +64,10 @@ class CashReceipts
 
         $stored = [];
         foreach ($files as $file) {
-            $stored[] = $file->store($dir, 'public');
+            $stored[] = BerkasRahasia::simpan($file, $dir);
         }
 
-        foreach (array_diff($current, $kept) as $old) {
-            if (Storage::disk('public')->exists($old)) {
-                Storage::disk('public')->delete($old);
-            }
-        }
+        BerkasRahasia::hapus(array_diff($current, $kept));
 
         $final = array_merge($kept, $stored);
         $cash->forceFill(['receipt_path' => $final ? json_encode($final) : null])->save();
@@ -82,10 +77,6 @@ class CashReceipts
 
     public static function deleteAll(Model $cash): void
     {
-        foreach (self::paths($cash) as $path) {
-            if (Storage::disk('public')->exists($path)) {
-                Storage::disk('public')->delete($path);
-            }
-        }
+        BerkasRahasia::hapus(self::paths($cash));
     }
 }

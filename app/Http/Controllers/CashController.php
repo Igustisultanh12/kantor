@@ -8,7 +8,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Models\AuditLog;
-use Illuminate\Support\Facades\Storage; // DI PERTAHANKAN: Diperlukan untuk manajemen penghapusan file nota
 
 class CashController extends Controller
 {
@@ -30,41 +29,7 @@ class CashController extends Controller
 
         // AMAN: Deteksi berlapis demi menjinakkan data lama string tunggal maupun data array baru
         $cashes = $allCashes->map(function($cash) {
-            $urls = [];
-            $rawPath = $cash->receipt_path;
-            
-            if (!empty($rawPath)) {
-                // Coba deteksi apakah data tersimpan sebagai format JSON array
-                $decoded = json_decode($rawPath, true);
-                
-                if (is_array($decoded)) {
-                    // Skenario A: Jika berhasil didecode sebagai array (Multi-images upload baru)
-                    foreach ($decoded as $path) {
-                        if (!empty($path)) {
-                            $urls[] = [
-                                'url' => asset('storage/' . $path),
-                                'is_pdf' => str_ends_with(strtolower($path), '.pdf')
-                            ];
-                        }
-                    }
-                } elseif (is_array($rawPath)) {
-                    // Skenario B: Antisipasi jika model sudah terlanjur melakukan auto-casting array
-                    foreach ($rawPath as $path) {
-                        if (!empty($path)) {
-                            $urls[] = [
-                                'url' => asset('storage/' . $path),
-                                'is_pdf' => str_ends_with(strtolower($path), '.pdf')
-                            ];
-                        }
-                    }
-                } else {
-                    // Skenario C: Jika murni teks string tunggal biasa (Data transisi lama)
-                    $urls[] = [
-                        'url' => asset('storage/' . $rawPath),
-                        'is_pdf' => str_ends_with(strtolower($rawPath), '.pdf')
-                    ];
-                }
-            }
+            $urls = \App\Support\CashReceipts::payload($cash, web: true);
 
             return [
                 'id' => $cash->id,
@@ -99,7 +64,7 @@ class CashController extends Controller
         $storedPaths = [];
         if ($request->hasFile('receipt_files')) {
             foreach ($request->file('receipt_files') as $file) {
-                $storedPaths[] = $file->store('receipts', 'public');
+                $storedPaths[] = \App\Support\BerkasRahasia::simpan($file, 'receipts');
             }
         }
 
@@ -152,31 +117,11 @@ class CashController extends Controller
 
         // Jika ada unggahan kumpulan dokumen nota baru, bersihkan berkas lama
         if ($request->hasFile('receipt_files')) {
-            // Bersihkan data lama baik berupa array maupun string tunggal
-            $oldPathRaw = $cash->getRawOriginal('receipt_path') ?? $cash->receipt_path;
-            $oldDecoded = is_string($oldPathRaw) ? json_decode($oldPathRaw, true) : $oldPathRaw;
-
-            if (is_array($oldDecoded)) {
-                foreach ($oldDecoded as $oldPath) {
-                    if (!empty($oldPath) && Storage::disk('public')->exists($oldPath)) {
-                        Storage::disk('public')->delete($oldPath);
-                    }
-                }
-            } elseif (is_array($oldPathRaw)) {
-                foreach ($oldPathRaw as $oldPath) {
-                    if (!empty($oldPath) && Storage::disk('public')->exists($oldPath)) {
-                        Storage::disk('public')->delete($oldPath);
-                    }
-                }
-            } elseif (!empty($oldPathRaw) && is_string($oldPathRaw)) {
-                if (Storage::disk('public')->exists($oldPathRaw)) {
-                    Storage::disk('public')->delete($oldPathRaw);
-                }
-            }
+            \App\Support\CashReceipts::deleteAll($cash);
 
             $storedPaths = [];
             foreach ($request->file('receipt_files') as $file) {
-                $storedPaths[] = $file->store('receipts', 'public');
+                $storedPaths[] = \App\Support\BerkasRahasia::simpan($file, 'receipts');
             }
             
             // PERBAIKAN: Paksa enkripsi JSON manual saat update
@@ -197,27 +142,7 @@ class CashController extends Controller
     public function destroy($id)
     {
         $cash = Cash::findOrFail($id);
-        $oldPathRaw = $cash->getRawOriginal('receipt_path') ?? $cash->receipt_path;
-        $oldDecoded = is_string($oldPathRaw) ? json_decode($oldPathRaw, true) : $oldPathRaw;
-
-        // Hancurkan berkas fisik lampiran di storage (Ditambahkan pengaman internal)
-        if (is_array($oldDecoded)) {
-            foreach ($oldDecoded as $path) {
-                if (!empty($path) && Storage::disk('public')->exists($path)) {
-                    Storage::disk('public')->delete($path);
-                }
-            }
-        } elseif (is_array($oldPathRaw)) {
-            foreach ($oldPathRaw as $path) {
-                if (!empty($path) && Storage::disk('public')->exists($path)) {
-                    Storage::disk('public')->delete($path);
-                }
-            }
-        } elseif (!empty($oldPathRaw) && is_string($oldPathRaw)) {
-            if (Storage::disk('public')->exists($oldPathRaw)) {
-                Storage::disk('public')->delete($oldPathRaw);
-            }
-        }
+        \App\Support\CashReceipts::deleteAll($cash);
 
         $cash->delete();
 

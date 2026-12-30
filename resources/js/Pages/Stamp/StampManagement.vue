@@ -100,7 +100,7 @@ const openStamping = async (doc) => {
     await nextTick();
     
     try {
-        const response = await fetch(`/storage/${doc.file_path}`);
+        const response = await fetch(`/berkas?p=${encodeURIComponent(doc.file_path)}`);
         const buffer = await response.arrayBuffer();
         await renderPdf(buffer);
     } catch (e) {
@@ -295,7 +295,7 @@ const handleManualUpload = (e) => {
                             height: stampSize.height + 'px' 
                          }">
                         
-                        <img :src="'/storage/' + commanderStamp" class="w-full h-full object-contain pointer-events-none opacity-80" alt="Stempel" />
+                        <img :src="'/berkas?p=' + encodeURIComponent(commanderStamp)" class="w-full h-full object-contain pointer-events-none opacity-80" alt="Stempel" />
                         
                         <div class="absolute -bottom-2 -right-2 w-8 h-8 bg-emerald-600 rounded-full border-4 border-white shadow-lg cursor-se-resize flex items-center justify-center">
                             <div class="w-2 h-2 bg-white rounded-full animate-pulse"></div>

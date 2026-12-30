@@ -50,9 +50,11 @@ class PESSReceiverController extends Controller
 
         try {
             // 1. Cek atau Daftarkan Personel Baru di Database Sinden
-            $applicant = Applicant::firstOrCreate(
-                ['nomor_identitas' => $request->nomor_identitas],
+            // Nomor identitas tersimpan terenkripsi, jadi dicocokkan di sini, bukan lewat SQL.
+            $idLama = \App\Casts\Rahasia::idCocok(Applicant::query(), 'nomor_identitas', fn ($n) => $n === $request->nomor_identitas);
+            $applicant = $idLama ? Applicant::findOrFail($idLama[0]) : Applicant::create(
                 [
+                    'nomor_identitas' => $request->nomor_identitas,
                     'nama_lengkap' => $request->nama_lengkap,
                     'no_wa'        => $request->no_wa,
                     'status'       => 'approved' // Otomatis aktifkan akses akun
@@ -73,17 +75,11 @@ class PESSReceiverController extends Controller
                 // 2. Musnahkan file PDF & Berkas Lampiran lama dari storage fisik Sinden agar tidak menumpuk sampah file
                 foreach ($oldSubmissions as $oldSub) {
                     // Hapus Master PDF DRH Lama
-                    if ($oldSub->generated_pdf_path && Storage::disk('public')->exists($oldSub->generated_pdf_path)) {
-                        Storage::disk('public')->delete($oldSub->generated_pdf_path);
-                    }
+                    \App\Support\BerkasRahasia::hapus($oldSub->generated_pdf_path);
                     
                     // SULTAN ADD-ON: Iterasi pembersihan seluruh file lampiran syarat fisik lama (SKCK, Foto, dll)
                     if (!empty($oldSub->attachment_paths) && is_array($oldSub->attachment_paths)) {
-                        foreach ($oldSub->attachment_paths as $oldFilePath) {
-                            if ($oldFilePath && Storage::disk('public')->exists($oldFilePath)) {
-                                Storage::disk('public')->delete($oldFilePath);
-                            }
-                        }
+                        \App\Support\BerkasRahasia::hapus($oldSub->attachment_paths);
                     }
                 }
 
@@ -95,11 +91,7 @@ class PESSReceiverController extends Controller
 
             // 2. Amankan File Master PDF DRH Baru ke Storage Lokal Sinden
             $pdfFile = $request->file('master_drh_pdf');
-            $pdfPath = $pdfFile->storeAs(
-                "generated_rh", 
-                "RH_PESS_{$applicant->nomor_identitas}_" . time() . ".pdf", 
-                'public'
-            );
+            $pdfPath = \App\Support\BerkasRahasia::simpan($pdfFile, 'generated_rh', "RH_PESS_{$applicant->id}_" . time() . '_' . \Illuminate\Support\Str::random(6) . '.pdf');
 
             // 3. Amankan Seluruh Lampiran Tambahan (Foto, SKCK, Ijazah, dll)
             $attachmentPaths = [];
@@ -110,7 +102,7 @@ class PESSReceiverController extends Controller
                 // Bersihkan prefiks 'files_' untuk mengembalikan nama key asli (Contoh: files_pas_foto_pemohon -> pas_foto_pemohon)
                 $cleanKey = str_replace('files_', '', $key);
                 
-                $storedPath = $file->store("submissions/{$applicant->nomor_identitas}/attachments", 'public');
+                $storedPath = \App\Support\BerkasRahasia::simpan($file, "submissions/{$applicant->id}/attachments");
                 $attachmentPaths[$cleanKey] = $storedPath;
             }
 

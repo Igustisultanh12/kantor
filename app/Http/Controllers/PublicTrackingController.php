@@ -36,14 +36,12 @@ class PublicTrackingController extends Controller
 
         if (!empty($identifier)) {
             try {
-                $cleanNumber = str_replace([' ', '-', '.', '/'], '', $identifier);
                 $withRelations = Schema::hasTable('sc_submission_logs') ? ['logs'] : [];
 
                 // Cari berdasarkan identifier_number atau tracking_code
                 $results = ScSubmission::with($withRelations)
-                    ->where(function ($q) use ($identifier, $cleanNumber) {
-                        $q->where('identifier_number', $identifier)
-                          ->orWhereRaw("REPLACE(REPLACE(REPLACE(identifier_number, ' ', ''), '-', ''), '.', '') = ?", [$cleanNumber])
+                    ->where(function ($q) use ($identifier) {
+                        $q->whereIntegerInRaw('id', ScSubmission::idBernomor($identifier, persis: true))
                           ->orWhere('tracking_code', $identifier);
                         if (Schema::hasColumn('sc_submissions', 'nomor_resi')) {
                             $q->orWhere('nomor_resi', $identifier);

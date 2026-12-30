@@ -43,7 +43,7 @@ class SkhppController extends Controller
             $search = strtolower(trim($request->search));
             $query->where(function ($q) use ($search) {
                 $q->whereRaw('LOWER(nama) LIKE ?', ["%{$search}%"])
-                  ->orWhereRaw('LOWER(nik) LIKE ?', ["%{$search}%"])
+                  ->orWhereIntegerInRaw('id', \App\Casts\Rahasia::idMemuat(Skhpp::query(), 'nik', $search))
                   ->orWhereRaw('LOWER(pangkat_korps_nrp) LIKE ?', ["%{$search}%"])
                   ->orWhereRaw('LOWER(nomor_skhpp) LIKE ?', ["%{$search}%"]);
             });

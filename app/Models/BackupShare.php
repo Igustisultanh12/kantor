@@ -31,6 +31,7 @@ class BackupShare extends Model
     ];
 
     protected $casts = [
+        'pin' => \App\Casts\Rahasia::class,
         'is_active' => 'boolean',
         'allow_guest' => 'boolean',
         'guest_duration_hours' => 'integer',
@@ -110,7 +111,7 @@ class BackupShare extends Model
             return false;
         }
 
-        return trim((string)$this->pin) === trim((string)$inputPin);
+        return hash_equals(trim((string)$this->pin), trim((string)$inputPin));
     }
 
     /**

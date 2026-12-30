@@ -17,7 +17,9 @@ class ScSubmission extends Model
         'otomatis' => 'boolean',
         'taken_at' => 'datetime',
         'tanggal_sc' => 'date',
-        'tanggal_lahir' => 'date:Y-m-d',
+        'tanggal_lahir' => \App\Casts\Rahasia::class . ':tanggal',
+        'identifier_number' => \App\Casts\Rahasia::class,
+        'phone' => \App\Casts\Rahasia::class,
         'sc_preview_uploaded_at' => 'datetime',
         'sc_preview_expired_at' => 'datetime',
     ];
@@ -113,6 +115,20 @@ class ScSubmission extends Model
             'category' => 'Selesai',
         ],
     ];
+
+    /**
+     * Id berkas yang nomor identitasnya memuat teks ini, tanpa memedulikan spasi dan tanda baca (nomornya terenkripsi).
+     *
+     * @return list<int>
+     */
+    public static function idBernomor(string $cari, bool $persis = false): array
+    {
+        $polos = fn ($n) => strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $n));
+        $cari = $polos($cari);
+
+        return $cari === '' ? [] : \App\Casts\Rahasia::idCocok(self::query(), 'identifier_number',
+            fn ($n) => $persis ? $polos($n) === $cari : str_contains($polos($n), $cari));
+    }
 
     public function logs()
     {
@@ -346,12 +362,12 @@ class ScSubmission extends Model
                     $table->string('nama')->nullable();
                     $table->string('pangkat_korps')->nullable();
                     $table->string('identifier_type')->default('nrp');
-                    $table->string('identifier_number')->nullable()->index();
-                    $table->date('tanggal_lahir')->nullable();
+                    $table->text('identifier_number')->nullable();
+                    $table->text('tanggal_lahir')->nullable();
                     $table->string('identitas_hash', 64)->nullable()->index();
                     $table->string('kesatuan')->nullable();
                     $table->string('jabatan')->nullable();
-                    $table->string('phone')->nullable();
+                    $table->text('phone')->nullable();
                     $table->string('keperluan')->nullable();
                     $table->unsignedTinyInteger('current_stage')->default(1)->index();
                     $table->string('status', 50)->default('proses')->index();

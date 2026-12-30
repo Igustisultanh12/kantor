@@ -318,11 +318,7 @@ Route::post('/api/mobile/activate', function (Request $request) {
         }
 
         $identifier = trim($data['nrp']);
-        $user = User::where('activation_token', trim($data['token']))
-            ->where(function ($q) use ($identifier) {
-                $q->where('nrp', $identifier)->orWhere('email', $identifier);
-            })
-            ->first();
+        $user = User::untukAktivasi($identifier, trim($data['token']));
 
         if (!$user) {
             return response()->json(['status' => 'error', 'message' => 'NRP / Email atau token aktivasi tidak valid.'], 422);
@@ -575,6 +571,10 @@ if (!function_exists('mobile_sync_receipts')) {
         }
     }
 }
+
+// Kuitansi untuk pemuat gambar Android (tanpa token login): tautan bertanda tangan & berbatas waktu.
+Route::get('/api/mobile/berkas', [\App\Http\Controllers\BerkasRahasiaController::class, 'tertanda'])
+    ->middleware(['signed:relative', 'throttle:300,1'])->name('berkas.tertanda');
 
 Route::post('/api/mobile/cash/{id}/receipts', function (Request $request, $id) {
     return mobile_sync_receipts($request, \App\Models\Cash::findOrFail($id), 'receipts');
@@ -987,7 +987,7 @@ Route::get('/api/mobile/violations', function (Request $request) {
             $query->where(function ($q) use ($s) {
                 $q->where('name', 'like', "%{$s}%")
                   ->orWhere('nrp', 'like', "%{$s}%")
-                  ->orWhere('case_description', 'like', "%{$s}%");
+                  ->orWhereIntegerInRaw('id', \App\Casts\Rahasia::idMemuat(\App\Models\SoldierViolation::query(), 'case_description', (string) $s));
             });
         }
         if ($request->filled('status')) {

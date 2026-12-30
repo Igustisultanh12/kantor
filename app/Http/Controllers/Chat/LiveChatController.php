@@ -546,7 +546,7 @@ class LiveChatController extends Controller
                 $sub->where('name', 'like', "%{$q}%")
                     ->orWhere('nrp', 'like', "%{$q}%")
                     ->orWhere('pangkat', 'like', "%{$q}%")
-                    ->orWhere('phone', 'like', "%{$q}%");
+                    ->orWhereIntegerInRaw('id', \App\Casts\Rahasia::idMemuat(User::query(), 'phone', $q));
             })
             ->where('id', '!=', Auth::id())
             ->limit(15)

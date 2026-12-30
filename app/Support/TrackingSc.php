@@ -205,8 +205,8 @@ class TrackingSc
             // Orang yang sama sudah terdaftar dan belum punya SKHPP: lanjutkan berkas itu, jangan dobel.
             ?? ScSubmission::where('identitas_hash', IdentitasPemohon::hash($data['identifier_number'], $data['identifier_type']))
                 ->whereNull('skhpp_id')->where('current_stage', '<=', self::TERBIT)->whereNotIn('status', ['ditolak', 'selesai'])
-                ->where(fn ($q) => $q->whereNull('tanggal_lahir')->orWhereDate('tanggal_lahir', $data['tanggal_lahir'] ?? '0001-01-01'))
-                ->latest('id')->first();
+                ->latest('id')->get()
+                ->first(fn ($s) => !$s->tanggal_lahir || $s->tanggal_lahir->format('Y-m-d') === ($data['tanggal_lahir'] ?? null));
     }
 
     private static function dataFoto(SkhppPhotoRequest $r): array

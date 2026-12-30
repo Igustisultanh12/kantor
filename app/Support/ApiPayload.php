@@ -142,7 +142,7 @@ class ApiPayload
             'nik' => $s->nik,
             'jabatan_pekerjaan' => $s->jabatan_pekerjaan,
             'tempat_lahir' => $s->tempat_lahir,
-            'tanggal_lahir' => ApiSync::date($s->getRawOriginal('tanggal_lahir')),
+            'tanggal_lahir' => $s->tanggal_lahir?->format('Y-m-d'),
             'jenis_kelamin' => $s->jenis_kelamin,
             'agama' => $s->agama,
             'alamat' => $s->alamat,

@@ -192,7 +192,7 @@ class KoperasiController extends Controller
 
         $documentPath = null;
         if ($request->hasFile('document')) {
-            $documentPath = $request->file('document')->store('koperasi_documents', 'public');
+            $documentPath = \App\Support\BerkasRahasia::simpan($request->file('document'), 'koperasi_documents');
         }
 
         $loanCode = 'PINJ-' . date('Ym') . '-' . str_pad(KoperasiLoan::count() + 1, 4, '0', STR_PAD_LEFT);

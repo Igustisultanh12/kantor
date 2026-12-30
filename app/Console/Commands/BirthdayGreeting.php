@@ -30,9 +30,9 @@ class BirthdayGreeting extends Command
 
         // 1. SCAN TARGET: PERSONEL PUNYA AKUN (USERS)
         // Mengambil data dari tabel users (pangkat, name, phone, birth_date)
-        $users = User::whereNotNull('birth_date')
-            ->whereRaw("DATE_FORMAT(birth_date, '%m-%d') = ?", [$today])
-            ->get();
+        // Tanggal lahir tersimpan terenkripsi, jadi disaring di sini, bukan lewat SQL.
+        $ulangTahun = fn ($p) => $p->birth_date && substr($p->birth_date, 5) === $today;
+        $users = User::whereNotNull('birth_date')->get()->filter($ulangTahun);
 
         foreach ($users as $user) {
             // Mengirim parameter pangkat (kolom 'pangkat' di tabel users) ke fungsi kirimPesan
@@ -41,8 +41,7 @@ class BirthdayGreeting extends Command
 
         // 2. SCAN TARGET: PERSONEL NON-AKUN (PERSONNELS)
         // Mengambil data dari tabel personnels (pangkat, name, phone, birth_date)
-        $personnels = Personnel::whereRaw("DATE_FORMAT(birth_date, '%m-%d') = ?", [$today])
-            ->get();
+        $personnels = Personnel::whereNotNull('birth_date')->get()->filter($ulangTahun);
 
         foreach ($personnels as $p) {
             // Mengirim parameter pangkat (kolom 'pangkat' di tabel personnels) ke fungsi kirimPesan

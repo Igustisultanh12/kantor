@@ -6,7 +6,6 @@ use App\Models\StampLog;
 use App\Models\SignatureRequest;
 use App\Models\Setting;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use setasign\Fpdi\Fpdi;
 
@@ -37,7 +36,7 @@ class StampController extends Controller
                                         return [
                                             'id' => $log->id,
                                             'subject' => $log->subject,
-                                            'file_url' => asset('storage/' . $log->file_path),
+                                            'file_url' => \App\Support\BerkasRahasia::url((string) $log->file_path),
                                             'operator' => $log->user ? $log->user->name : 'Sistem',
                                             'date' => $log->created_at->format('d M Y H:i'),
                                             'is_manual' => $log->is_manual
@@ -62,7 +61,7 @@ class StampController extends Controller
 
         if ($request->hasFile('pdf_file')) {
             // Simpan file ke folder storage signatures agar seragam
-            $path = $request->file('pdf_file')->store('signatures', 'public');
+            $path = \App\Support\BerkasRahasia::simpan($request->file('pdf_file'), 'signatures');
 
             // Daftarkan ke tabel signature_requests dengan status langsung 'approved'
             SignatureRequest::create([
@@ -114,7 +113,6 @@ class StampController extends Controller
 
         // Cek Sumber Berkas: Manual atau Jalur Reguler
         if ($request->hasFile('pdf_file')) {
-            $originalFilePath = $request->file('pdf_file')->store('temp_stamps', 'public');
             $isManual = true;
         } else {
             $sigReq = SignatureRequest::findOrFail($request->request_id);
@@ -123,9 +121,20 @@ class StampController extends Controller
 
         // --- PROSES BEDAH PDF MENGGUNAKAN FPDI ---
         $pdf = new Fpdi();
-        $sourcePath = storage_path('app/public/' . $originalFilePath);
-        
+        $sementara = [];
+
         try {
+            // Salinan polos di folder privat, dihapus di blok finally.
+            $salin = function (string $path, string $ekstensi) use (&$sementara) {
+                return \App\Support\BerkasRahasia::polos($path, function (string $polos) use (&$sementara, $ekstensi) {
+                    $sementara[] = $tujuan = \App\Support\BerkasRahasia::sementara($ekstensi);
+                    copy($polos, $tujuan);
+                    return $tujuan;
+                });
+            };
+            $sourcePath = $isManual ? $request->file('pdf_file')->getRealPath() : $salin($originalFilePath, 'pdf');
+            $gambarStempel = \App\Support\BerkasRahasia::ada($stampFile) ? $salin($stampFile, 'png') : null;
+
             $pageCount = $pdf->setSourceFile($sourcePath);
 
             for ($i = 1; $i <= $pageCount; $i++) {
@@ -140,19 +149,17 @@ class StampController extends Controller
                     $absY = $request->y * $size['height'];
                     $absW = $request->width * $size['width'];
                     
-                    if ($stampFile && Storage::disk('public')->exists($stampFile)) {
-                        $pdf->Image(storage_path('app/public/' . $stampFile), $absX, $absY, $absW);
+                    if ($gambarStempel) {
+                        $pdf->Image($gambarStempel, $absX, $absY, $absW);
                     }
                 }
             }
 
             // Tentukan Nama File Baru
-            $newFileName = 'stamped/STAMPED_' . time() . '.pdf';
-            if (!Storage::disk('public')->exists('stamped')) {
-                Storage::disk('public')->makeDirectory('stamped');
-            }
-
-            $pdf->Output(storage_path('app/public/' . $newFileName), 'F');
+            $newFileName = 'stamped/STAMPED_' . time() . '_' . \Illuminate\Support\Str::random(6) . '.pdf';
+            $sementara[] = $hasilPolos = \App\Support\BerkasRahasia::sementara('pdf');
+            $pdf->Output($hasilPolos, 'F');
+            \App\Support\BerkasRahasia::simpanDari($hasilPolos, $newFileName);
 
             // --- PENCATATAN LOG (SANGAT VITAL) ---
             StampLog::create([
@@ -175,6 +182,10 @@ class StampController extends Controller
         } catch (\Exception $e) {
             \Log::error("Gagal Stempel: " . $e->getMessage());
             return back()->with('error', 'Radar Error: ' . ' (' . \App\Support\ErrorRef::log($e) . ')');
+        } finally {
+            foreach ($sementara as $f) {
+                @unlink($f);
+            }
         }
     }
 }

@@ -32,6 +32,8 @@ class Applicant extends Model
      */
     protected $casts = [
         'verified_at' => 'datetime',
+        'nomor_identitas' => \App\Casts\Rahasia::class,
+        'no_wa' => \App\Casts\Rahasia::class,
     ];
 
     /**

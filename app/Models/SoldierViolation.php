@@ -38,6 +38,9 @@ class SoldierViolation extends Model
      */
     protected $casts = [
         'incident_date' => 'date',
+        'case_description' => \App\Casts\Rahasia::class,
+        'case_development' => \App\Casts\Rahasia::class,
+        'lampiran_berkas' => \App\Casts\Rahasia::class, // memuat catatan perkembangan kasus
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];

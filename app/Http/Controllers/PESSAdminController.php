@@ -75,7 +75,11 @@ class PESSAdminController extends Controller
 
         $request->validate([
             'nama_lengkap'    => 'required|string|max:255',
-            'nomor_identitas' => 'required|string|unique:applicants,nomor_identitas,' . $applicant->id,
+            'nomor_identitas' => ['required', 'string', function ($kolom, $nilai, $gagal) use ($applicant) {
+                if (\App\Casts\Rahasia::idCocok(Applicant::whereKeyNot($applicant->id), 'nomor_identitas', fn ($n) => $n === trim($nilai))) {
+                    $gagal('validation.unique')->translate();
+                }
+            }],
             'no_wa'           => 'required|string|max:20',
         ]);
 
@@ -128,10 +132,10 @@ class PESSAdminController extends Controller
         $paths = $submission->attachment_paths ?? [];
 
         if ($request->hasFile('file_soal_sc')) {
-            $paths['file_soal_sc'] = $request->file('file_soal_sc')->store("submissions/{$applicant->nomor_identitas}/admin_docs", 'public');
+            $paths['file_soal_sc'] = \App\Support\BerkasRahasia::simpan($request->file('file_soal_sc'), "submissions/{$applicant->id}/admin_docs");
         }
         if ($request->hasFile('file_kesehatan')) {
-            $paths['file_kesehatan'] = $request->file('file_kesehatan')->store("submissions/{$applicant->nomor_identitas}/admin_docs", 'public');
+            $paths['file_kesehatan'] = \App\Support\BerkasRahasia::simpan($request->file('file_kesehatan'), "submissions/{$applicant->id}/admin_docs");
         }
 
         // Update status pangkalan ke kesiapan wawancara
@@ -191,7 +195,7 @@ class PESSAdminController extends Controller
         $submission = Submission::findOrFail($id);
         $applicant = $submission->applicant;
 
-        $pathSKHPP = $request->file('file_skhpp')->store("submissions/{$applicant->nomor_identitas}/skhpp", 'public');
+        $pathSKHPP = \App\Support\BerkasRahasia::simpan($request->file('file_skhpp'), "submissions/{$applicant->id}/skhpp");
 
         $submission->update([
             'status' => $request->jenis_ttd === 'digital' ? 'skhpp_pending_digital' : 'skhpp_complete',
@@ -218,7 +222,7 @@ class PESSAdminController extends Controller
         $pdfY = $request->komandan_coord_y ?? 750;
 
         $applicant = $submission->applicant;
-        $signedPdfPath = "generated_rh/SIGNED_SKHPP_" . $applicant->nomor_identitas . "_" . time() . ".pdf";
+        $signedPdfPath = "generated_rh/SIGNED_SKHPP_" . $applicant->id . "_" . time() . ".pdf";
 
         $submission->update([
             'skhpp_path' => $signedPdfPath, // File PDF baru hasil injeksi stempel + TTD Komandan
@@ -260,9 +264,9 @@ class PESSAdminController extends Controller
             ],
             'berkas_calon'    => $decodedAnswers['calon'] ?? [],
             'dokumen_sistem'  => [
-                'master_drh_pdf'  => url('storage/' . $submission->generated_pdf_path),
+                'master_drh_pdf'  => \App\Support\BerkasRahasia::urlTertanda((string) $submission->generated_pdf_path),
                 'lampiran_upload' => $submission->attachment_paths, // Memuat SKCK, Ijazah, Soal SC, Medis
-                'skhpp_komandan'  => url('storage/' . $submission->skhpp_path)
+                'skhpp_komandan'  => \App\Support\BerkasRahasia::urlTertanda((string) $submission->skhpp_path)
             ],
             'timestamp'       => now()->toDateTimeString()
         ];
@@ -299,7 +303,7 @@ class PESSAdminController extends Controller
         $applicant = $submission->applicant;
 
         // Simpan file Security Clearance (SC) final ke storage local
-        $pathSC = $request->file('file_sc')->store("submissions/{$applicant->nomor_identitas}/sc", 'public');
+        $pathSC = \App\Support\BerkasRahasia::simpan($request->file('file_sc'), "submissions/{$applicant->id}/sc");
 
         if ($request->metode_ttd_asintel === 'digital') {
             $pdfX = $request->asintel_coord_x ?? 150;

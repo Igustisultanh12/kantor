@@ -271,7 +271,7 @@ class MobileCommsController extends Controller
             return response()->json(['status' => 'error', 'code' => 'forbidden', 'message' => 'Hanya Komandan, Admin, atau pengaju yang dapat melihat dokumen ini.'], 403);
         }
         $path = (string) $sr->file_path;
-        if ($path === '' || str_contains($path, '..') || !Storage::disk('public')->exists($path)) {
+        if (!\App\Support\BerkasRahasia::ada($path)) {
             return response()->json(['status' => 'error', 'message' => 'Berkas dokumen tidak ditemukan.'], 404);
         }
         // Belum disahkan: tampilkan pratinjau dengan QR TTE di posisi yang dipilih pengaju.
@@ -283,7 +283,7 @@ class MobileCommsController extends Controller
                 Log::warning('[TTE] Pratinjau QR gagal, kirim dokumen asli: ' . $e->getMessage());
             }
         }
-        return response($content ?? Storage::disk('public')->get($path), 200, [
+        return response($content ?? \App\Support\BerkasRahasia::isi($path), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="TTE_' . $sr->id . '.pdf"',
             'Cache-Control' => 'private, no-store',

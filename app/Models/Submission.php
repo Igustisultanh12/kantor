@@ -41,7 +41,7 @@ class Submission extends Model
      * Ini yang menjamin data data DRH, link wawancara, dan berkas ter-load sempurna tanpa corrupt
      */
     protected $casts = [
-        'answers_json'      => 'array',
+        'answers_json'      => \App\Casts\Rahasia::class . ':array',
         'attachment_paths'  => 'array',
         'interview_details' => 'array',
         'komandan_coord_x'  => 'integer',

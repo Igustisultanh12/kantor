@@ -19,6 +19,7 @@ class PessReceiverTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public');
+        Storage::fake('local');
         Schema::create('applicants', function (Blueprint $t) {
             $t->id(); $t->string('nomor_identitas')->unique(); $t->string('nama_lengkap'); $t->string('no_wa')->nullable();
             $t->string('status')->nullable(); $t->timestamp('verified_at')->nullable(); $t->timestamps();
@@ -61,6 +62,7 @@ class PessReceiverTest extends TestCase
             ->post('/api/v1/pess/receive-submission', $this->payload(['files_x' => new UploadedFile($tmp, 'x.jpg', null, null, true)]))
             ->assertStatus(422);
         $this->assertSame([], Storage::disk('public')->allFiles('submissions'));
+        $this->assertSame([], Storage::disk('local')->allFiles('submissions'));
     }
 
     public function test_valid_submission_is_accepted(): void
@@ -68,5 +70,28 @@ class PessReceiverTest extends TestCase
         config(['services.pess.token' => 'token-baru-yang-panjang']);
         $this->withHeader('Authorization', 'Bearer token-baru-yang-panjang')->withHeader('Accept', 'application/json')
             ->post('/api/v1/pess/receive-submission', $this->payload())->assertOk();
+    }
+
+    public function test_kiriman_ulang_memakai_akun_yang_sama_dan_semuanya_terenkripsi(): void
+    {
+        config(['services.pess.token' => 'token-baru-yang-panjang']);
+        $kirim = fn (array $extra = []) => $this->withHeader('Authorization', 'Bearer token-baru-yang-panjang')->withHeader('Accept', 'application/json')
+            ->post('/api/v1/pess/receive-submission', $this->payload(['answers_json' => '{"pemohon":{"nik":"3515"}}'] + $extra))->assertOk();
+        $kirim();
+        $lama = Storage::disk('local')->allFiles();
+        $kirim(['overwrite_mode' => '1']);
+
+        $this->assertSame(1, \App\Models\Applicant::count());
+        $this->assertSame('UJI123', \App\Models\Applicant::first()->nomor_identitas);
+        $this->assertSame(1, \App\Models\Submission::count());
+        $this->assertSame(['pemohon' => ['nik' => '3515']], \App\Models\Submission::first()->answers_json);
+        $this->assertStringNotContainsString('3515', json_encode(\Illuminate\Support\Facades\DB::table('submissions')->get()));
+        $this->assertStringNotContainsString('UJI123', json_encode(\Illuminate\Support\Facades\DB::table('applicants')->get()));
+
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $berkas = Storage::disk('local')->allFiles();
+        $this->assertCount(1, $berkas, 'berkas lama terhapus');
+        $this->assertNotSame($lama, $berkas);
+        $this->assertStringNotContainsString('UJI123', $berkas[0]);
     }
 }

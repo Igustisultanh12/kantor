@@ -516,7 +516,7 @@ const openPdfPreview = async (req) => {
   await nextTick();
   try {
     isLoadingPdf.value = true;
-    const response = await fetch(`${window.location.origin}/storage/${req.file_path}?t=${Date.now()}`);
+    const response = await fetch(`/berkas?p=${encodeURIComponent(req.file_path)}`);
     const buffer = await response.arrayBuffer();
 
     const loadingTask = pdfjsLib.getDocument({
@@ -659,7 +659,7 @@ const handlePdfDecision = (status, applyAll = false) => {
 // Utilities
 const downloadFile = (filePath, subject) => {
   const link = document.createElement('a');
-  link.href = `/storage/${filePath}`;
+  link.href = `/berkas?unduh=1&p=${encodeURIComponent(filePath)}`;
   link.download = `SINDEN_${subject.replace(/\s+/g, '_')}.pdf`;
   document.body.appendChild(link);
   link.click();
@@ -896,7 +896,7 @@ const getStatusClass = (status) => {
                       <svg class="w-3 h-3 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
                       <span>Direct Link Komandan</span>
                     </button>
-                    <a :href="'/storage/' + req.file_path" target="_blank" class="inline-flex items-center gap-1 text-[9px] font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-lg border border-slate-200 transition" title="Buka PDF Asli di Tab Baru">
+                    <a :href="'/berkas?p=' + encodeURIComponent(req.file_path)" target="_blank" class="inline-flex items-center gap-1 text-[9px] font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-lg border border-slate-200 transition" title="Buka PDF Asli di Tab Baru">
                       <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                       <span>PDF Asli</span>
                     </a>

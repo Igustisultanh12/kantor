@@ -78,7 +78,7 @@ const viewFileDirect = (filePath) => {
         currentPreviewUrl.value = `/soldier-violations/preview-file?file_path=${encodeURIComponent(filePath)}`;
         showDocumentPreviewModal.value = true;
     } else {
-        window.open('/storage/' + filePath, '_blank');
+        window.open('/berkas?p=' + encodeURIComponent(filePath), '_blank');
     }
 };
 
@@ -382,7 +382,7 @@ const getFileName = (path) => {
                                                 <button @click="viewFileDirect(fPath)" class="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white text-[9px] font-black rounded-lg uppercase tracking-wider transition shadow-xs">
                                                     Lihat
                                                 </button>
-                                                <a :href="'/storage/' + fPath" download class="p-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg transition" title="Unduh Berkas">
+                                                <a :href="'/berkas?unduh=1&p=' + encodeURIComponent(fPath)" download class="p-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg transition" title="Unduh Berkas">
                                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                                                     </svg>
@@ -416,7 +416,7 @@ const getFileName = (path) => {
                                     <button @click="viewFileDirect(pPath)" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[9px] font-black rounded-xl uppercase transition shadow-xs">
                                         Lihat
                                     </button>
-                                    <a :href="'/storage/' + pPath" download class="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition" title="Unduh Putusan">
+                                    <a :href="'/berkas?unduh=1&p=' + encodeURIComponent(pPath)" download class="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition" title="Unduh Putusan">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                                         </svg>

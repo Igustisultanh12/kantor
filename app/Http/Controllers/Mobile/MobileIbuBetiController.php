@@ -115,7 +115,7 @@ class MobileIbuBetiController extends Controller
     {
         $item = IbuBetiAccount::findOrFail($id);
         $path = (string) $item->bukti;
-        if ($path === '' || str_contains($path, '..') || !Storage::disk('public')->exists($path)) {
+        if (!\App\Support\BerkasRahasia::ada($path)) {
             return response()->json(['status' => 'error', 'message' => 'Bukti transaksi tidak ditemukan.'], 404);
         }
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
@@ -124,7 +124,7 @@ class MobileIbuBetiController extends Controller
             'png' => 'image/png',
             default => 'image/jpeg',
         };
-        return response(Storage::disk('public')->get($path), 200, [
+        return response(\App\Support\BerkasRahasia::isi($path), 200, [
             'Content-Type' => $type,
             'Content-Disposition' => 'inline; filename="BUKTI_IBU_BETI_' . $item->id . '.' . $ext . '"',
             'Cache-Control' => 'private, no-store',

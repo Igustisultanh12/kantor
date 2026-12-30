@@ -19,6 +19,7 @@ class CashReceiptsApiTest extends TestCase
         parent::setUp();
         $this->withoutMiddleware(\App\Http\Middleware\LogVisitor::class);
         Storage::fake('public');
+        Storage::fake('local');
 
         Schema::create('users', function (Blueprint $t) {
             $t->id();
@@ -90,7 +91,8 @@ class CashReceiptsApiTest extends TestCase
         $receipts = $res->json('receipts');
         $this->assertCount(2, $receipts);
         $this->assertTrue($receipts[1]['is_pdf']);
-        Storage::disk('public')->assertExists($receipts[0]['path']);
+        Storage::disk('local')->assertExists($receipts[0]['path']);
+        Storage::disk('public')->assertMissing($receipts[0]['path']);
 
         // Daftar kas menampilkan struk.
         $this->getJson('/api/mobile/cash', $h)->assertOk()
@@ -117,7 +119,7 @@ class CashReceiptsApiTest extends TestCase
         // Hapus transaksi -> berkas struk ikut terhapus.
         $last = $this->post("/api/mobile/cash/{$id}/receipts", ['receipt_files' => [UploadedFile::fake()->image('a.jpg')]], $h)->json('receipts.0.path');
         $this->deleteJson("/api/mobile/cash/{$id}", [], $h)->assertOk();
-        Storage::disk('public')->assertMissing($last);
+        Storage::disk('local')->assertMissing($last);
         $this->assertNull(Cash::find($id));
     }
 

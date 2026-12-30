@@ -23,7 +23,7 @@ class SoldierViolationController extends Controller
             $query->where(function($q) use ($request) {
                 $q->where('name', 'like', "%{$request->search}%")
                   ->orWhere('nrp', 'like', "%{$request->search}%")
-                  ->orWhere('case_description', 'like', "%{$request->search}%");
+                  ->orWhereIntegerInRaw('id', \App\Casts\Rahasia::idMemuat(SoldierViolation::query(), 'case_description', $request->search));
             });
         }
 
@@ -73,7 +73,7 @@ class SoldierViolationController extends Controller
             if ($request->hasFile('lampiran')) {
                 foreach ($request->file('lampiran') as $file) {
                     $originalName = $file->getClientOriginalName();
-                    $storedPath = $file->storeAs('pelanggaran/lampiran', self::safeStoredName($file), 'public');
+                    $storedPath = \App\Support\BerkasRahasia::simpan($file, 'pelanggaran/lampiran', self::safeStoredName($file));
                     $uploadedLampiranPaths[] = $storedPath;
                 }
             }
@@ -103,7 +103,7 @@ class SoldierViolationController extends Controller
                 $uploadedPutusanPaths = [];
                 foreach ($request->file('putusan') as $file) {
                     $originalName = $file->getClientOriginalName();
-                    $uploadedPutusanPaths[] = $file->storeAs('pelanggaran/putusan', self::safeStoredName($file), 'public');
+                    $uploadedPutusanPaths[] = \App\Support\BerkasRahasia::simpan($file, 'pelanggaran/putusan', self::safeStoredName($file));
                 }
                 $dataToSave['dokumen_putusan'] = json_encode($uploadedPutusanPaths);
             }
@@ -148,7 +148,7 @@ class SoldierViolationController extends Controller
             if ($request->hasFile('lampiran')) {
                 foreach ($request->file('lampiran') as $file) {
                     $originalName = $file->getClientOriginalName();
-                    $newJalurPaths[] = $file->storeAs('pelanggaran/lampiran', self::safeStoredName($file), 'public');
+                    $newJalurPaths[] = \App\Support\BerkasRahasia::simpan($file, 'pelanggaran/lampiran', self::safeStoredName($file));
                 }
                 Log::info('Multi-Lampiran Baru Berhasil Diparsing: ', $newJalurPaths);
             }
@@ -174,7 +174,7 @@ class SoldierViolationController extends Controller
                     $putusanLama = json_decode($violation->dokumen_putusan, true);
                     if (is_array($putusanLama)) {
                         foreach ($putusanLama as $pathFisik) {
-                            Storage::disk('public')->delete($pathFisik);
+                            \App\Support\BerkasRahasia::hapus($pathFisik);
                         }
                     }
                 }
@@ -182,7 +182,7 @@ class SoldierViolationController extends Controller
                 $newPutusanPaths = [];
                 foreach ($request->file('putusan') as $file) {
                     $originalName = $file->getClientOriginalName();
-                    $newPutusanPaths[] = $file->storeAs('pelanggaran/putusan', self::safeStoredName($file), 'public');
+                    $newPutusanPaths[] = \App\Support\BerkasRahasia::simpan($file, 'pelanggaran/putusan', self::safeStoredName($file));
                 }
                 $dataUpdate['dokumen_putusan'] = json_encode($newPutusanPaths);
             }
@@ -220,38 +220,29 @@ class SoldierViolationController extends Controller
     {
         $request->validate(['file_path' => 'required|string']);
         
-        // Audit T05: path wajib berada di dalam folder berkas pelanggaran (tanpa ../ keluar folder).
-        $base = realpath(storage_path('app/public/pelanggaran'));
-        $fullPathFisik = realpath(storage_path('app/public/' . ltrim((string) $request->file_path, '/\\')));
-        if (!$base || !$fullPathFisik || !str_starts_with($fullPathFisik, $base . DIRECTORY_SEPARATOR) || !is_file($fullPathFisik)) {
+        // Audit T05: hanya berkas di dalam folder pelanggaran.
+        $path = (string) $request->file_path;
+        if (!str_starts_with($path, 'pelanggaran/') || !\App\Support\BerkasRahasia::ada($path)) {
             return abort(404, "Berkas fisik tidak ditemukan di pangkalan storage.");
         }
 
-        $extension = strtolower(pathinfo($fullPathFisik, PATHINFO_EXTENSION));
-        
+        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+
         if (in_array($extension, ['pdf', 'jpg', 'jpeg', 'png'])) {
-            return response()->file($fullPathFisik);
+            return \App\Support\BerkasRahasia::respons($path);
         }
 
         if (in_array($extension, ['docx', 'doc'])) {
-            $outputDirTemp = storage_path('app/public/temp_pelanggaran_pdf/');
+            // LibreOffice butuh berkas polos: dikerjakan di folder privat lalu langsung dihapus.
+            $hasil = \App\Support\BerkasRahasia::polos($path, function (string $polos) {
+                $folder = dirname(\App\Support\BerkasRahasia::sementara('pdf'));
+                shell_exec("libreoffice --headless --convert-to pdf --outdir " . escapeshellarg($folder) . " " . escapeshellarg($polos));
 
-            if (!file_exists($outputDirTemp)) {
-                mkdir($outputDirTemp, 0777, true);
-            }
+                return $folder . '/' . pathinfo($polos, PATHINFO_FILENAME) . '.pdf';
+            });
 
-            $pdfGeneratedName = pathinfo($fullPathFisik, PATHINFO_FILENAME) . '_' . time() . '.pdf';
-            
-            $command = "libreoffice --headless --convert-to pdf --outdir " . escapeshellarg($outputDirTemp) . " " . escapeshellarg($fullPathFisik);
-            shell_exec($command);
-
-            $originalNameRaw = pathinfo($fullPathFisik, PATHINFO_FILENAME);
-            $expectedOutputPdf = $outputDirTemp . $originalNameRaw . '.pdf';
-            $finalOutputPdf = $outputDirTemp . $pdfGeneratedName;
-
-            if (file_exists($expectedOutputPdf)) {
-                rename($expectedOutputPdf, $finalOutputPdf);
-                return response()->file($finalOutputPdf)->deleteFileAfterSend(true);
+            if (file_exists($hasil)) {
+                return response()->file($hasil)->deleteFileAfterSend(true);
             }
         }
 
@@ -271,7 +262,7 @@ class SoldierViolationController extends Controller
                 if ($item['id'] === $request->update_id) {
                     if (!empty($item['file_paths']) && is_array($item['file_paths'])) {
                         foreach ($item['file_paths'] as $path) {
-                            Storage::disk('public')->delete($path);
+                            \App\Support\BerkasRahasia::hapus($path);
                         }
                     }
                     return false; 
@@ -301,7 +292,7 @@ class SoldierViolationController extends Controller
             foreach ($riwayat as $paket) {
                 if (!empty($paket['file_paths']) && is_array($paket['file_paths'])) {
                     foreach ($paket['file_paths'] as $path) {
-                        Storage::disk('public')->delete($path);
+                        \App\Support\BerkasRahasia::hapus($path);
                     }
                 }
             }
@@ -309,7 +300,7 @@ class SoldierViolationController extends Controller
             if ($violation->dokumen_putusan) {
                 $putusanPaths = json_decode($violation->dokumen_putusan, true) ?: [];
                 foreach ($putusanPaths as $path) {
-                    Storage::disk('public')->delete($path);
+                    \App\Support\BerkasRahasia::hapus($path);
                 }
             }
 

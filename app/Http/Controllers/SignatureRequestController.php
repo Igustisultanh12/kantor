@@ -68,11 +68,7 @@ class SignatureRequestController extends Controller
         ]);
 
         try {
-            if (!Storage::disk('public')->exists('signature_reqs')) {
-                Storage::disk('public')->makeDirectory('signature_reqs');
-            }
-
-            $path = $request->file('file')->store('signature_reqs', 'public');
+            $path = \App\Support\BerkasRahasia::simpan($request->file('file'), 'signature_reqs');
             
             $signatureRequest = SignatureRequest::create([
                 'user_id' => auth()->id(),
@@ -131,10 +127,8 @@ class SignatureRequestController extends Controller
             ]);
             
             try {
-                if (Storage::disk('public')->exists($signatureRequest->file_path)) {
-                    Storage::disk('public')->delete($signatureRequest->file_path);
-                }
-                $newPath = $request->file('file')->store('signature_reqs', 'public');
+                $newPath = \App\Support\BerkasRahasia::simpan($request->file('file'), 'signature_reqs');
+                \App\Support\BerkasRahasia::hapus($signatureRequest->file_path);
                 $signatureRequest->update([
                     'file_path' => $newPath, 
                     'status' => 'pending', 
@@ -175,6 +169,8 @@ class SignatureRequestController extends Controller
             'target_page' => 'nullable|integer',
         ]);
 
+        $sementara = [];
+        $berkasLama = null;
         try {
             DB::beginTransaction();
 
@@ -186,10 +182,11 @@ class SignatureRequestController extends Controller
                     $signatureRequest->verification_code = 'TTE-DOC-' . date('Ymd') . '-' . strtoupper(\Illuminate\Support\Str::random(6));
                 }
 
-                $originalPath = Storage::disk('public')->path($signatureRequest->file_path);
-                
+                // Salinan polos di folder privat, dihapus di blok finally.
+                $sementara[] = $originalPath = self::salinanPolos($signatureRequest->file_path);
+
                 // Otomatisasi Normalisasi PDF Versi Tinggi (PDF 1.5+ Compressed Object Streams) ke PDF 1.4 Kompatibel
-                $sourcePdfPath = $this->normalizePdfForFpdi($originalPath);
+                $sementara[] = $sourcePdfPath = $this->normalizePdfForFpdi($originalPath);
 
                 // Generate QR Code TTD Image (dua layanan cadangan; tidak lagi diganti
                 // gambar tanda tangan yang tidak persegi sehingga posisi/ukuran tetap pas).
@@ -198,7 +195,7 @@ class SignatureRequestController extends Controller
                 if (!$tempQrPath) {
                     throw new \Exception('QR Code TTE tidak dapat dibuat (layanan QR tidak terjangkau dari server). Coba beberapa saat lagi.');
                 }
-                $signatureImg = $tempQrPath;
+                $sementara[] = $signatureImg = $tempQrPath;
 
                 Log::info("Path PDF Asli: " . $originalPath);
                 Log::info("Path PDF Source FPDI: " . $sourcePdfPath);
@@ -272,21 +269,12 @@ class SignatureRequestController extends Controller
 
                 $newFileName = 'signed_' . time() . '_' . basename($signatureRequest->file_path);
                 $newPath = 'signature_reqs/' . $newFileName;
-                $pdf->Output(Storage::disk('public')->path($newPath), 'F');
+                $sementara[] = $hasilPolos = \App\Support\BerkasRahasia::sementara('pdf');
+                $pdf->Output($hasilPolos, 'F');
+                \App\Support\BerkasRahasia::simpanDari($hasilPolos, $newPath);
                 Log::info("Output PDF Signed Berhasil: " . $newPath);
 
-                if (file_exists($tempQrPath)) {
-                    @unlink($tempQrPath);
-                }
-
-                if ($sourcePdfPath !== $originalPath && file_exists($sourcePdfPath)) {
-                    @unlink($sourcePdfPath);
-                }
-
-                if (Storage::disk('public')->exists($signatureRequest->file_path)) {
-                    Storage::disk('public')->delete($signatureRequest->file_path);
-                }
-                
+                $berkasLama = $signatureRequest->file_path;
                 $signatureRequest->file_path = $newPath;
                 $signatureRequest->x = $xRatio;
                 $signatureRequest->y = $yRatio;
@@ -333,12 +321,18 @@ class SignatureRequestController extends Controller
             ]);
 
             DB::commit();
+            // Berkas lama baru dihapus setelah catatannya pasti tersimpan.
+            \App\Support\BerkasRahasia::hapus($berkasLama);
             Log::info("=== OPERASI BERHASIL DISIMPAN ===");
             return back()->with('message', 'Proses Berhasil.');
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error("SINDEN CRITICAL ERROR: " . $e->getMessage());
             return back()->with('error', 'Gagal memproses pengesahan: ' . ' (' . \App\Support\ErrorRef::log($e) . ')');
+        } finally {
+            foreach (array_unique($sementara) as $f) {
+                @unlink($f);
+            }
         }
     }
 
@@ -347,9 +341,7 @@ class SignatureRequestController extends Controller
         $u = auth()->user();
         $isOwner = (int) $signatureRequest->user_id === (int) $u->id && $signatureRequest->status !== 'approved';
         abort_unless($isOwner || \App\Support\MobileAccess::isSuperAdmin($u), 403, 'Anda tidak berhak menghapus berkas ini.');
-        if ($signatureRequest->file_path && Storage::disk('public')->exists($signatureRequest->file_path)) {
-            Storage::disk('public')->delete($signatureRequest->file_path);
-        }
+        \App\Support\BerkasRahasia::hapus($signatureRequest->file_path);
         $signatureRequest->delete();
         return back()->with('message', 'Data Dihapus.');
     }
@@ -362,9 +354,7 @@ class SignatureRequestController extends Controller
         try {
             $requests = SignatureRequest::all();
             foreach ($requests as $req) {
-                if ($req->file_path && Storage::disk('public')->exists($req->file_path)) {
-                    Storage::disk('public')->delete($req->file_path);
-                }
+                \App\Support\BerkasRahasia::hapus($req->file_path);
                 $req->delete();
             }
             return back()->with('message', 'Seluruh data riwayat telah dibersihkan.');
@@ -392,7 +382,7 @@ class SignatureRequestController extends Controller
                 $res = \Illuminate\Support\Facades\Http::timeout(8)->get($url);
                 $body = $res->successful() ? $res->body() : '';
                 if (strlen($body) > 100 && str_starts_with($body, "\x89PNG")) {
-                    $path = Storage::disk('public')->path($name . '.png');
+                    $path = \App\Support\BerkasRahasia::sementara('png');
                     file_put_contents($path, $body);
                     return $path;
                 }
@@ -411,7 +401,7 @@ class SignatureRequestController extends Controller
     public static function renderPreview(SignatureRequest $sr): string
     {
         $self = app(self::class);
-        $original = Storage::disk('public')->path($sr->file_path);
+        $original = self::salinanPolos($sr->file_path);
         $source = $self->normalizePdfForFpdi($original);
         $qr = self::makeQrImage(route('doc.verify', $sr->verification_code ?: 'PRATINJAU'), 'preview_qr_' . $sr->id . '_' . uniqid());
         try {
@@ -454,10 +444,22 @@ class SignatureRequestController extends Controller
             if ($qr && file_exists($qr)) {
                 @unlink($qr);
             }
-            if ($source !== $original && file_exists($source)) {
-                @unlink($source);
+            foreach (array_unique([$source, $original]) as $f) {
+                @unlink($f);
             }
         }
+    }
+
+    /** Salinan dokumen tanpa enkripsi di folder privat (FPDI butuh berkas fisik); pemanggil wajib menghapusnya. */
+    private static function salinanPolos(string $path): string
+    {
+        return \App\Support\BerkasRahasia::polos($path, function (string $polos) {
+            $salinan = \App\Support\BerkasRahasia::sementara('pdf');
+            if (!copy($polos, $salinan)) {
+                throw new \RuntimeException('Dokumen tidak bisa disiapkan.');
+            }
+            return $salinan;
+        });
     }
 
     private function normalizePdfForFpdi($inputPath)
@@ -466,7 +468,7 @@ class SignatureRequestController extends Controller
             return $inputPath;
         }
 
-        $outputPath = storage_path('app/public/temp_norm_' . time() . '_' . uniqid() . '.pdf');
+        $outputPath = \App\Support\BerkasRahasia::sementara('pdf');
 
         // 1. Coba konversi via Ghostscript (gs)
         $cmdGs = "gs -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dNOPAUSE -dQUIET -dBATCH -sOutputFile=" . escapeshellarg($outputPath) . " " . escapeshellarg($inputPath);

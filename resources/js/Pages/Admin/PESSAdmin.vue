@@ -186,10 +186,10 @@
         <div class="bg-slate-50 p-4 rounded-xl border border-gray-200 text-xs text-slate-700 space-y-3">
           <p><strong class="text-slate-500">Nama Pendaftar:</strong> <span class="text-slate-900 uppercase font-bold">{{ selectedSub?.applicant?.nama_lengkap || '-' }}</span></p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
-            <a v-if="selectedSub?.generated_pdf_path" :href="'/storage/' + selectedSub.generated_pdf_path" target="_blank" class="flex items-center justify-center gap-2 p-2.5 bg-indigo-50 border border-indigo-200 rounded-xl font-black text-indigo-600 hover:bg-indigo-100 text-center uppercase tracking-wider"> Lihat Master DRH (PDF)
+            <a v-if="selectedSub?.generated_pdf_path" :href="'/berkas?p=' + encodeURIComponent(selectedSub.generated_pdf_path)" target="_blank" class="flex items-center justify-center gap-2 p-2.5 bg-indigo-50 border border-indigo-200 rounded-xl font-black text-indigo-600 hover:bg-indigo-100 text-center uppercase tracking-wider"> Lihat Master DRH (PDF)
             </a>
             <template v-for="(path, key) in selectedSub?.attachment_paths" :key="key">
-              <a v-if="path" :href="'/storage/' + path" target="_blank" class="flex items-center justify-center gap-2 p-2.5 bg-white border border-gray-200 rounded-xl font-bold text-slate-700 hover:bg-slate-50 text-center uppercase truncate"> File: {{ key.replace('_', ' ') }}
+              <a v-if="path" :href="'/berkas?p=' + encodeURIComponent(path)" target="_blank" class="flex items-center justify-center gap-2 p-2.5 bg-white border border-gray-200 rounded-xl font-bold text-slate-700 hover:bg-slate-50 text-center uppercase truncate"> File: {{ key.replace('_', ' ') }}
               </a>
             </template>
           </div>
