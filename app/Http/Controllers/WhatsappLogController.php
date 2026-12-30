@@ -29,9 +29,10 @@ class WhatsappLogController extends Controller
             ]);
         }
 
-        $counts = $this->kueri($filters)->selectRaw('status, count(*) as jumlah')->groupBy('status')->pluck('jumlah', 'status');
+        $dasar = $this->kueri($filters);
+        $counts = (clone $dasar)->selectRaw('status, count(*) as jumlah')->groupBy('status')->pluck('jumlah', 'status');
 
-        $nomor = $this->kueri($filters)
+        $nomor = (clone $dasar)
             ->when($filters['status'], fn ($q, $v) => $q->where('status', $v))
             ->selectRaw("phone, count(*) as jumlah, max(id) as terakhir_id,
                 sum(case when status = 'gagal' then 1 else 0 end) as gagal,
@@ -110,7 +111,8 @@ class WhatsappLogController extends Controller
             ->when($filters['to'], fn ($q, $v) => $q->where('created_at', '<=', Carbon::parse($v)->endOfDay()))
             ->when($filters['search'], function ($q, $v) {
                 $like = '%' . addcslashes($v, '%_\\') . '%';
-                $q->where(fn ($w) => $w->where('phone', 'like', $like)->orWhere('summary', 'like', $like)
+                $nomorPenerima = PemilikNomorWa::nomorDari($v);
+                $q->where(fn ($w) => $w->where('phone', 'like', $like)->orWhereIn('phone', $nomorPenerima)->orWhere('summary', 'like', $like)
                     ->orWhere('source', 'like', $like)->orWhere('error', 'like', $like)
                     ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $like)));
             });

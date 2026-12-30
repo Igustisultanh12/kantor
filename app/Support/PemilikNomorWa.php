@@ -55,6 +55,44 @@ class PemilikNomorWa
             ->unique(fn ($h) => mb_strtolower($h['nama']) . '|' . $h['sebagai'])->values()->all();
     }
 
+    /**
+     * Kebalikan cari(): nomor (bentuk 62...) milik orang yang nama / pangkatnya memuat semua kata yang dicari.
+     *
+     * @return array<int, string>
+     */
+    public static function nomorDari(string $nama): array
+    {
+        $kata = preg_split('/\s+/', trim($nama), -1, PREG_SPLIT_NO_EMPTY);
+        if (!$kata) {
+            return [];
+        }
+        $cocok = function ($q, array $kolom) use ($kata) {
+            foreach ($kata as $k) {
+                $like = '%' . addcslashes($k, '%_\\') . '%';
+                $q->where(function ($w) use ($kolom, $like) {
+                    foreach ($kolom as $c) {
+                        $w->orWhere($c, 'like', $like);
+                    }
+                });
+            }
+            return $q->orderByDesc('id')->limit(500);
+        };
+
+        $nomor = collect();
+        foreach (self::SUMBER as [$tabel, $kolom, $kolomNama, $pangkat]) {
+            if (Schema::hasTable($tabel)) {
+                $nomor = $nomor->merge($cocok(DB::table($tabel)->whereNotNull($kolom), array_filter([$kolomNama, $pangkat]))->pluck($kolom));
+            }
+        }
+        if (Schema::hasTable('skhpp_photo_requests') && Schema::hasColumn('skhpp_photo_requests', 'no_wa')) {
+            $nomor = $nomor->merge($cocok(SkhppPhotoRequest::whereNotNull('no_wa'), ['nama'])->get(['id', 'no_wa'])
+                ->map(fn ($r) => rescue(fn () => $r->no_wa, null, false)));
+        }
+
+        return $nomor->map(fn ($n) => self::inti($n))->filter(fn ($n) => strlen($n) >= 7)
+            ->unique()->map(fn ($n) => '62' . $n)->values()->all();
+    }
+
     /** Nomor tanpa awalan 0 / 62 dan tanda baca. */
     private static function inti(?string $nomor): string
     {

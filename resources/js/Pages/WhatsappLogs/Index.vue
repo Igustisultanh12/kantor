@@ -88,7 +88,7 @@ watch(() => props.logs, () => { grup.value = {}; });
             <!-- Filter -->
             <form class="bg-white p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] grid grid-cols-2 md:grid-cols-5 gap-3 items-end" @submit.prevent="apply">
                 <label class="col-span-2 text-xs font-semibold text-slate-600">Cari
-                    <input v-model="form.search" type="search" placeholder="Nomor, judul pesan, asal, error, nama" class="mt-1 w-full rounded-xl border-slate-200 text-sm" />
+                    <input v-model="form.search" type="search" placeholder="Nama penerima, nomor, atau judul pesan" class="mt-1 w-full rounded-xl border-slate-200 text-sm" />
                 </label>
                 <label class="text-xs font-semibold text-slate-600">Status
                     <select v-model="form.status" class="mt-1 w-full rounded-xl border-slate-200 text-sm">

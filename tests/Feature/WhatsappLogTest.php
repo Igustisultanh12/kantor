@@ -154,6 +154,28 @@ class WhatsappLogTest extends TestCase
         $this->getJson('/whatsapp-logs/nomor?phone=')->assertOk()->assertJsonCount(1, 'pesan')->assertJsonPath('pesan.0.summary', 'Tanpa tujuan');
     }
 
+    public function test_cari_lewat_nama_penerima(): void
+    {
+        $admin = $this->makeUser(['role' => 'admin']);
+        $this->makeUser(['name' => 'Budi Santoso', 'pangkat' => 'Serka', 'phone' => '0812-0000-0001']);
+        $this->makeUser(['name' => 'Budi Lain', 'pangkat' => 'Kopda', 'phone' => '081200000002']);
+        Schema::create('skhpp_photo_requests', function (Blueprint $t) {
+            $t->id(); $t->string('nama'); $t->text('no_wa')->nullable(); $t->timestamps();
+        });
+        \Illuminate\Support\Facades\DB::table('skhpp_photo_requests')->insert(['nama' => 'Siti Pemohon', 'no_wa' => encrypt('081200000003', false)]);
+        foreach (['081200000001', '081200000002', '081200000003', '081200000004'] as $n) {
+            WhatsappService::kirim($n, 'Pesan uji');
+        }
+
+        $this->actingAs($admin);
+        foreach (['santoso' => ['6281200000001'], 'Serka Budi' => ['6281200000001'], 'budi' => ['6281200000002', '6281200000001'], 'siti' => ['6281200000003'], 'tidak ada' => []] as $cari => $nomor) {
+            $this->get('/whatsapp-logs?search=' . urlencode($cari))->assertOk()
+                ->assertInertia(fn (Assert $p) => $p->where('logs.data', fn ($d) => collect($d)->pluck('phone')->all() === $nomor)
+                    ->where('counts.terkirim', count($nomor)));
+        }
+        $this->getJson('/whatsapp-logs/nomor?phone=6281200000001&search=santoso')->assertOk()->assertJsonCount(1, 'pesan');
+    }
+
     public function test_asal_dari_closure_tidak_berisi_kode(): void
     {
         $f = unserialize(serialize(new \Laravel\SerializableClosure\SerializableClosure(static function () {
