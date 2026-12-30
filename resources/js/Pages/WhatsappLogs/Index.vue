@@ -1,11 +1,10 @@
 <script setup>
 // Log WhatsApp (khusus admin): setiap pesan yang dikirim lewat gateway WA, terkirim atau gagal.
-// Klik nomor untuk melihat pemilik nomor dan isi pesan (kode OTP/token disamarkan).
+// Dikelompokkan per nomor; klik nomor untuk melihat penerima, isi pesan, dan waktunya (kode OTP/token disamarkan).
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import Modal from '@/Components/Modal.vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 
 const props = defineProps({
     logs: Object,
@@ -35,23 +34,23 @@ const STATUS = {
     gagal: { label: 'Gagal', badge: 'bg-red-50 text-red-700', card: 'border-red-200' },
 };
 
-// Rincian pesan: diambil saat nomor diklik.
-const terbuka = ref(false);
-const pesan = ref(null);
-const rincian = ref(null);
-const galat = ref(false);
-const buka = async (l) => {
-    pesan.value = l;
-    rincian.value = null;
-    galat.value = false;
-    terbuka.value = true;
+// Pesan per nomor: diambil saat baris nomor dibuka.
+const grup = ref({}); // kunci nomor -> { buka, memuat, galat, penerima, pesan }
+const kunci = (n) => n.phone || 'tanpa-nomor';
+const bukaGrup = async (n) => {
+    const k = kunci(n);
+    if (grup.value[k]?.pesan) { grup.value[k].buka = !grup.value[k].buka; return; }
+    if (grup.value[k]?.memuat) return;
+    const semua = grup.value; // filter/halaman bisa berganti selagi memuat; balasan lama tidak dipakai
+    semua[k] = { buka: true, memuat: true };
     try {
-        const { data } = await axios.get(route('whatsapp-logs.show', l.id));
-        if (pesan.value === l) rincian.value = data; // abaikan balasan untuk pesan yang sudah ditinggalkan
+        const { data } = await axios.get(route('whatsapp-logs.nomor'), { params: { ...props.filters, phone: n.phone } });
+        semua[k] = { buka: semua[k].buka, ...data };
     } catch {
-        if (pesan.value === l) galat.value = true;
+        semua[k] = { buka: true, galat: true };
     }
 };
+watch(() => props.logs, () => { grup.value = {}; });
 </script>
 
 <template>
@@ -62,7 +61,7 @@ const buka = async (l) => {
                 <h2 class="font-extrabold text-lg text-slate-900">Log WhatsApp</h2>
                 <p class="text-xs text-slate-500 mt-0.5 max-w-2xl">
                     Setiap pesan yang dikirim sistem lewat gateway WhatsApp: OTP, notifikasi, dan aktivasi akun.
-                    Klik nomor untuk melihat nama penerima dan isi pesan; kode OTP dan token disamarkan. Log lebih dari 90 hari dihapus otomatis.
+                    Klik nomor untuk melihat penerima, isi pesan, dan waktu kirimnya; kode OTP dan token disamarkan. Log lebih dari 90 hari dihapus otomatis.
                 </p>
             </div>
 
@@ -113,23 +112,50 @@ const buka = async (l) => {
 
             <!-- Daftar -->
             <div class="bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden">
-                <div class="px-5 py-3 border-b border-slate-100 text-xs text-slate-500">{{ logs.total?.toLocaleString('id-ID') || 0 }} pesan</div>
+                <div class="px-5 py-3 border-b border-slate-100 text-xs text-slate-500">{{ (logs.total || 0).toLocaleString('id-ID') }} nomor</div>
                 <ul class="divide-y divide-slate-100">
-                    <li v-for="l in logs.data" :key="l.id" class="px-5 py-3.5 flex flex-col lg:flex-row lg:items-start gap-2 lg:gap-6">
-                        <div class="lg:w-40 shrink-0 text-xs text-slate-500 tabular-nums">{{ dt(l.at) }}</div>
-                        <div class="lg:w-40 shrink-0 text-sm font-semibold tabular-nums">
-                            <button type="button" class="text-blue-700 hover:underline cursor-pointer text-left" aria-haspopup="dialog" @click="buka(l)">{{ l.phone || 'Tanpa nomor' }}</button>
+                    <li v-for="n in logs.data" :key="kunci(n)">
+                        <button type="button" class="w-full px-5 py-3 flex items-center gap-3 lg:gap-6 text-left cursor-pointer hover:bg-slate-50/60" :aria-expanded="!!grup[kunci(n)]?.buka" @click="bukaGrup(n)">
+                            <svg class="w-4 h-4 shrink-0 text-slate-400" :class="grup[kunci(n)]?.buka ? 'rotate-90' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+                            <span class="flex-1 min-w-0 lg:flex lg:items-center lg:gap-6">
+                                <span class="block lg:w-40 shrink-0 text-sm font-semibold text-slate-900 tabular-nums">{{ n.phone || 'Tanpa nomor' }}</span>
+                                <span class="block flex-1 min-w-0 text-sm text-slate-600 truncate">{{ n.terakhir.summary || '(tanpa judul)' }}</span>
+                                <span class="block shrink-0 text-xs text-slate-500 tabular-nums">{{ dt(n.terakhir.at) }}</span>
+                            </span>
+                            <span class="shrink-0 flex flex-wrap justify-end gap-1.5 lg:w-60">
+                                <span v-if="n.gagal" class="px-2 py-0.5 rounded-full text-[11px] font-semibold" :class="STATUS.gagal.badge">{{ n.gagal }} gagal</span>
+                                <span v-if="n.tidak_pasti" class="px-2 py-0.5 rounded-full text-[11px] font-semibold" :class="STATUS.tidak_pasti.badge">{{ n.tidak_pasti }} tidak pasti</span>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">{{ n.jumlah }} pesan</span>
+                            </span>
+                        </button>
+
+                        <div v-if="grup[kunci(n)]?.buka" class="px-5 pb-4 lg:pl-12">
+                            <p v-if="grup[kunci(n)].galat" role="alert" class="text-sm text-red-600">Pesan gagal dimuat. Klik nomornya untuk mencoba lagi.</p>
+                            <p v-else-if="grup[kunci(n)].memuat" role="status" class="text-sm text-slate-500">Memuat…</p>
+                            <template v-else>
+                                <p v-if="n.phone" class="text-xs text-slate-600 mb-2">
+                                    <template v-if="grup[kunci(n)].penerima.length">Penerima: <template v-for="(p, i) in grup[kunci(n)].penerima" :key="p.nama + p.sebagai"><template v-if="i">, </template><span class="font-semibold text-slate-900">{{ p.nama }}</span> ({{ p.sebagai }})</template></template>
+                                    <template v-else>Nomor ini tidak ditemukan di data SINDEN.</template>
+                                </p>
+                                <ul class="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-[32rem] overflow-y-auto">
+                                    <li v-for="l in grup[kunci(n)].pesan" :key="l.id" class="px-4 py-2.5 flex flex-col lg:flex-row lg:items-start gap-1 lg:gap-5">
+                                        <span class="lg:w-40 shrink-0 text-xs text-slate-500 tabular-nums lg:mt-0.5">{{ dt(l.at) }}</span>
+                                        <div class="flex-1 min-w-0">
+                                            <p class="text-sm text-slate-800 whitespace-pre-wrap break-words">{{ l.isi || l.summary || '(tanpa judul)' }}</p>
+                                            <p v-if="!l.isi" class="text-xs text-slate-500 mt-0.5">Isi lengkap pesan ini tidak tersimpan.</p>
+                                            <p class="text-xs text-slate-500 mt-0.5">
+                                                Asal: {{ l.source || '-' }}<template v-if="l.user"> · dipicu {{ l.user }}</template><template v-if="l.essential"> · pesan wajib</template>
+                                            </p>
+                                            <p v-if="l.error" class="text-xs text-red-600 mt-0.5 break-words">{{ l.error }}</p>
+                                        </div>
+                                        <span class="self-start shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold" :class="STATUS[l.status]?.badge || 'bg-slate-100 text-slate-600'">
+                                            {{ STATUS[l.status]?.label || l.status }}
+                                        </span>
+                                    </li>
+                                </ul>
+                                <p v-if="n.jumlah > grup[kunci(n)].pesan.length" class="text-xs text-slate-500 mt-2">Menampilkan {{ grup[kunci(n)].pesan.length }} pesan terbaru dari {{ n.jumlah }}. Pakai filter tanggal untuk melihat yang lebih lama.</p>
+                            </template>
                         </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="text-sm text-slate-800 break-words">{{ l.summary || '(tanpa judul)' }}</p>
-                            <p class="text-xs text-slate-500 mt-0.5">
-                                Asal: {{ l.source || '-' }}<template v-if="l.user"> · dipicu {{ l.user }}</template><template v-if="l.essential"> · pesan wajib</template>
-                            </p>
-                            <p v-if="l.error" class="text-xs text-red-600 mt-1 break-words">{{ l.error }}</p>
-                        </div>
-                        <span class="self-start shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold" :class="STATUS[l.status]?.badge || 'bg-slate-100 text-slate-600'">
-                            {{ STATUS[l.status]?.label || l.status }}
-                        </span>
                     </li>
                     <li v-if="logs.data.length === 0" class="px-5 py-10 text-center text-sm text-slate-500">
                         Belum ada pesan{{ hasFilter ? ' yang cocok dengan filter' : '' }}.
@@ -150,43 +176,5 @@ const buka = async (l) => {
                 </nav>
             </div>
         </div>
-
-        <Modal :show="terbuka" max-width="lg" @close="terbuka = false">
-            <div v-if="pesan" class="p-5 sm:p-6 space-y-4">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <h2 class="font-extrabold text-base text-slate-900 tabular-nums">{{ pesan.phone || 'Tanpa nomor' }}</h2>
-                        <p class="text-xs text-slate-500 mt-0.5">{{ dt(pesan.at) }}</p>
-                    </div>
-                    <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold" :class="STATUS[pesan.status]?.badge || 'bg-slate-100 text-slate-600'">
-                        {{ STATUS[pesan.status]?.label || pesan.status }}
-                    </span>
-                </div>
-
-                <p v-if="galat" role="alert" class="text-sm text-red-600">Rincian pesan gagal dimuat. Tutup lalu coba lagi.</p>
-                <p v-else-if="!rincian" role="status" class="text-sm text-slate-500">Memuat…</p>
-                <template v-else>
-                    <section>
-                        <h3 class="text-xs font-semibold text-slate-500">Penerima</h3>
-                        <ul v-if="rincian.penerima.length" class="mt-1 space-y-1">
-                            <li v-for="p in rincian.penerima" :key="p.nama + p.sebagai" class="text-sm">
-                                <span class="font-semibold text-slate-900">{{ p.nama }}</span>
-                                <span class="text-xs text-slate-500"> · {{ p.sebagai }}</span>
-                            </li>
-                        </ul>
-                        <p v-else class="mt-1 text-sm text-slate-500">Nomor ini tidak ditemukan di data SINDEN.</p>
-                    </section>
-                    <section>
-                        <h3 class="text-xs font-semibold text-slate-500">Isi pesan</h3>
-                        <p v-if="rincian.isi" class="mt-1 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 whitespace-pre-wrap break-words">{{ rincian.isi }}</p>
-                        <p v-else class="mt-1 text-sm text-slate-500">Isi pesan ini tidak tersimpan. Hanya pesan yang dikirim setelah fitur ini dipasang yang isinya bisa dilihat.</p>
-                    </section>
-                </template>
-
-                <div class="flex justify-end">
-                    <button type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer" @click="terbuka = false">Tutup</button>
-                </div>
-            </div>
-        </Modal>
     </AuthenticatedLayout>
 </template>

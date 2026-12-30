@@ -118,19 +118,53 @@ class WhatsappLogTest extends TestCase
         $log = WhatsappLog::sole();
 
         $this->assertStringNotContainsString('Halo', $log->getRawOriginal('body')); // terenkripsi di database
-        $this->actingAs($this->makeUser(['role' => 'staf']))->get("/whatsapp-logs/{$log->id}")->assertStatus(403);
-        $this->actingAs($admin)->getJson("/whatsapp-logs/{$log->id}")->assertOk()
-            ->assertExactJson(['penerima' => [['nama' => 'Serka Budi Santoso', 'sebagai' => 'Pengguna SINDEN']], 'isi' => "*Halo*\nKode OTP Anda: *••••*"]);
+        $this->actingAs($this->makeUser(['role' => 'staf']))->get('/whatsapp-logs/nomor?phone=6281200000001')->assertStatus(403);
+        $this->actingAs($admin)->getJson('/whatsapp-logs/nomor?phone=6281200000001')->assertOk()
+            ->assertJsonPath('pesan.0.isi', "*Halo*\nKode OTP Anda: *••••*")
+            ->assertJsonPath('penerima', [['nama' => 'Serka Budi Santoso', 'sebagai' => 'Pengguna SINDEN']]);
     }
 
     public function test_log_tetap_tercatat_sebelum_migrasi_kolom_isi(): void
     {
         Schema::table('whatsapp_logs', fn (Blueprint $t) => $t->dropColumn('body'));
         WhatsappService::kirim('081200000001', 'Halo');
-        $log = WhatsappLog::sole();
 
-        $this->actingAs($this->makeUser(['role' => 'admin']))->getJson("/whatsapp-logs/{$log->id}")->assertOk()
-            ->assertExactJson(['penerima' => [], 'isi' => null]);
+        $this->actingAs($this->makeUser(['role' => 'admin']))->getJson('/whatsapp-logs/nomor?phone=6281200000001')->assertOk()
+            ->assertJsonPath('pesan.0.summary', 'Halo')->assertJsonPath('pesan.0.isi', null);
+    }
+
+    public function test_daftar_dikelompokkan_per_nomor(): void
+    {
+        WhatsappService::kirim('081200000001', 'Pertama');
+        WhatsappService::kirim('081200000002', 'Nomor lain');
+        WhatsappService::kirim('+62 812-0000-0001', 'Kedua');
+        WhatsappService::kirim('', 'Tanpa tujuan');
+        $this->gateway(fn () => Http::response('x', 503));
+        WhatsappService::kirim('081200000001', 'Ketiga');
+
+        $this->actingAs($this->makeUser(['role' => 'staf']))->getJson('/whatsapp-logs/nomor?phone=6281200000001')->assertStatus(403);
+        $this->actingAs($this->makeUser(['role' => 'admin']))->get('/whatsapp-logs')->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->where('logs.total', 3)
+                ->where('logs.data.0.phone', '6281200000001')->where('logs.data.0.jumlah', 3)->where('logs.data.0.gagal', 1)
+                ->where('logs.data.0.terakhir.summary', 'Ketiga')
+                ->where('logs.data.1.phone', null)->where('logs.data.2.jumlah', 1));
+
+        $this->getJson('/whatsapp-logs/nomor?phone=6281200000001')->assertOk()->assertJsonCount(3, 'pesan')->assertJsonPath('pesan.0.summary', 'Ketiga');
+        $this->getJson('/whatsapp-logs/nomor?phone=6281200000001&status=gagal')->assertOk()->assertJsonCount(1, 'pesan');
+        $this->getJson('/whatsapp-logs/nomor?phone=')->assertOk()->assertJsonCount(1, 'pesan')->assertJsonPath('pesan.0.summary', 'Tanpa tujuan');
+    }
+
+    public function test_asal_dari_closure_tidak_berisi_kode(): void
+    {
+        $f = unserialize(serialize(new \Laravel\SerializableClosure\SerializableClosure(static function () {
+            // komentar/di dalam closure
+            \App\Services\WhatsappService::kirim('081200000001', 'Halo');
+        })))->getClosure();
+        $f();
+
+        $this->assertSame('WhatsappLogTest', WhatsappLog::sole()->source);
+        $this->assertSame('Proses latar belakang', (new WhatsappLog(['source' => 'Hanya kolom WA: pemohon \\App\\Models']))->asal());
+        $this->assertSame('GembokOtp:48', (new WhatsappLog(['source' => 'GembokOtp:48']))->asal());
     }
 
     public function test_impor_dari_laravel_log_aman_diulang(): void

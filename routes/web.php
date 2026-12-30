@@ -543,7 +543,7 @@ Route::middleware('auth')->group(function () {
 
         // Log WhatsApp: pesan gateway yang terkirim / tidak pasti / gagal.
         Route::get('/whatsapp-logs', [\App\Http\Controllers\WhatsappLogController::class, 'index'])->name('whatsapp-logs.index');
-        Route::get('/whatsapp-logs/{log}', [\App\Http\Controllers\WhatsappLogController::class, 'show'])->whereNumber('log')->name('whatsapp-logs.show');
+        Route::get('/whatsapp-logs/nomor', [\App\Http\Controllers\WhatsappLogController::class, 'nomor'])->name('whatsapp-logs.nomor');
         
         // Cek Sistem & Monitoring Server Admin (Speedtest, Disk, CPU, RAM, VRAM)
         Route::get('/admin/system-check', [SystemCheckController::class, 'index'])->name('system-check.index');

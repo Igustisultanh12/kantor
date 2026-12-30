@@ -22,10 +22,20 @@ class WhatsappLog extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** Asal pesan untuk ditampilkan. Log lama dari proses setelah respons terlanjur berisi potongan kode. */
+    public function asal(): ?string
+    {
+        return $this->source === null || preg_match('/^[\w.-]+(:(\d+|\?))?$/', $this->source) || $this->source === \App\Console\Commands\ImporLogWhatsapp::SUMBER
+            ? $this->source : 'Proses latar belakang';
+    }
+
     /** Catat satu pengiriman. Tidak pernah melempar error: pengiriman WA tidak boleh gagal karena log. */
     public static function catat(?string $phone, string $status, ?string $message, bool $essential, ?string $error = null): void
     {
         try {
+            // Satu bentuk nomor (62...) supaya pesan ke nomor yang sama terkumpul dalam satu kelompok.
+            $phone = $phone !== null ? preg_replace('/^0/', '62', preg_replace('/\D/', '', $phone)) : null;
+            $phone = $phone === '' ? null : $phone;
             static::create([
                 'phone' => $phone !== null ? mb_substr($phone, 0, 32) : null,
                 'status' => $status,
@@ -102,13 +112,18 @@ class WhatsappLog extends Model
     private static function sumber(): ?string
     {
         $pemanggil = null;
-        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 12) as $f) {
+        $jejak = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 12);
+        foreach ($jejak as $i => $f) {
             if (($f['class'] ?? null) === \App\Services\WhatsappService::class && isset($f['file'])) {
-                $pemanggil = $f; // ambil yang terluar: sendMessage() memanggil kirim()
+                $pemanggil = $f + ['kelas' => $jejak[$i + 1]['class'] ?? null]; // ambil yang terluar: sendMessage() memanggil kirim()
             }
         }
         if ($pemanggil === null) {
             return null;
+        }
+        // Dikirim dari dispatch(fn): 'file' berisi kode closure, bukan nama berkas.
+        if (str_starts_with($pemanggil['file'], 'laravel-serializable-closure')) {
+            return $pemanggil['kelas'] ? mb_substr(class_basename($pemanggil['kelas']), 0, 120) : null;
         }
         return mb_substr(basename($pemanggil['file'], '.php') . ':' . ($pemanggil['line'] ?? '?'), 0, 120);
     }
