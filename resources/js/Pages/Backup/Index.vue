@@ -481,7 +481,52 @@ const openShareLogsModal = () => {
     startRealtimePolling();
 };
 
+// Cabut / pulihkan akses satu pengakses. Alasan pencabutan dikirim ke WhatsApp-nya.
+const logDicabut = ref(null);
+const alasanCabut = ref('');
+const galatCabut = ref('');
+const memprosesCabut = ref(false);
+const pesanAkses = ref('');
+
+const bukaCabut = (log) => {
+    logDicabut.value = log;
+    alasanCabut.value = '';
+    galatCabut.value = '';
+    pesanAkses.value = '';
+};
+const pesanGalat = (e) => e.response?.data?.errors?.alasan?.[0] || e.response?.data?.message || 'Gagal memproses. Coba lagi.';
+const cabutAkses = async () => {
+    if (memprosesCabut.value) return;
+    memprosesCabut.value = true;
+    galatCabut.value = '';
+    try {
+        const { data } = await axios.post(route('admin.backup.share-access-revoke', logDicabut.value.id), { alasan: alasanCabut.value });
+        pesanAkses.value = data.message;
+        logDicabut.value = null;
+        fetchShareLogs(true);
+    } catch (e) {
+        galatCabut.value = pesanGalat(e);
+    } finally {
+        memprosesCabut.value = false;
+    }
+};
+const pulihkanAkses = async (log) => {
+    if (memprosesCabut.value) return;
+    memprosesCabut.value = true;
+    try {
+        const { data } = await axios.post(route('admin.backup.share-access-restore', log.id));
+        pesanAkses.value = data.message;
+        fetchShareLogs(true);
+    } catch (e) {
+        pesanAkses.value = pesanGalat(e);
+    } finally {
+        memprosesCabut.value = false;
+    }
+};
+
 const closeShareLogsModal = () => {
+    logDicabut.value = null;
+    pesanAkses.value = '';
     isShareLogsModalOpen.value = false;
     stopRealtimePolling();
 };
@@ -934,277 +979,180 @@ onUnmounted(() => {
             </div>
         </Teleport>
 
-        <!-- MODAL CEK AKSES SHARE FOLDER (KHUSUS ADMIN - REALTIME) -->
+        <!-- MODAL CEK AKSES SHARE FOLDER (KHUSUS ADMIN - REALTIME), gaya sama dengan halaman Pengguna -->
         <Teleport to="body">
-            <div v-if="isShareLogsModalOpen" class="fixed inset-0 z-[300] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-3 sm:p-5 animate-fade-in overflow-y-auto">
-                <div class="bg-white w-full max-w-5xl rounded-3xl shadow-2xl overflow-hidden border border-slate-200 my-auto max-h-[92vh] flex flex-col">
-                    
-                    <!-- Modal Header -->
-                    <div class="p-4 sm:p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 text-white flex justify-between items-center shrink-0 border-b border-indigo-800/50">
-                        <div class="space-y-1">
-                            <div class="flex items-center gap-2.5 flex-wrap">
-                                <div class="w-8 h-8 rounded-xl bg-indigo-500/30 border border-indigo-400/40 flex items-center justify-center text-indigo-300">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                                    </svg>
-                                </div>
-                                <h3 class="text-base sm:text-lg font-black tracking-tight uppercase">Monitoring Akses Share Folder</h3>
-                                
-                                <!-- Realtime Live Badge Toggle -->
-                                <button 
-                                    type="button" 
-                                    @click="toggleRealtime" 
-                                    :class="isRealtimeActive ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' : 'bg-slate-700/60 text-slate-300 border-slate-600'" 
-                                    class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 transition cursor-pointer"
-                                    :title="isRealtimeActive ? 'Klik untuk jeda pembaruan realtime' : 'Klik untuk mengaktifkan pembaruan realtime'">
-                                    <span class="relative flex h-2 w-2">
-                                        <span v-if="isRealtimeActive" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                        <span :class="isRealtimeActive ? 'bg-emerald-400' : 'bg-slate-400'" class="relative inline-flex rounded-full h-2 w-2"></span>
-                                    </span>
-                                    <span>{{ isRealtimeActive ? 'Realtime (3s)' : 'Jeda' }}</span>
-                                </button>
-                            </div>
-                            <p class="text-xs text-indigo-200/80 font-medium">
-                                Memantau seluruh personel & pengunjung tamu yang mengakses folder berbagi secara langsung.
-                            </p>
+            <div v-if="isShareLogsModalOpen" class="fixed inset-0 z-[300] bg-slate-900/40 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 overflow-y-auto font-sans" role="dialog" aria-modal="true" aria-labelledby="judul-akses-share">
+                <div class="bg-white w-full max-w-6xl rounded-2xl shadow-xl border border-slate-200 my-auto max-h-[92vh] flex flex-col">
+                    <!-- Kepala -->
+                    <div class="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-100 shrink-0">
+                        <div>
+                            <h3 id="judul-akses-share" class="text-base font-bold text-slate-900">Monitoring akses share folder</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Personel dan tamu yang membuka folder berbagi.</p>
                         </div>
-
-                        <div class="flex items-center gap-2">
-                            <button 
-                                type="button" 
-                                @click="fetchShareLogs(false)" 
-                                :disabled="isLoadingShareLogs"
-                                class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs transition cursor-pointer flex items-center gap-1" 
-                                title="Segarkan data sekarang">
-                                <svg :class="isLoadingShareLogs ? 'animate-spin' : ''" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                </svg>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
+                                :class="isRealtimeActive ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                                :aria-pressed="isRealtimeActive"
+                                :title="isRealtimeActive ? 'Klik untuk menjeda pembaruan otomatis' : 'Klik untuk menyalakan pembaruan otomatis'"
+                                @click="toggleRealtime"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full" :class="isRealtimeActive ? 'bg-emerald-500' : 'bg-slate-400'"></span>{{ isRealtimeActive ? 'Otomatis' : 'Dijeda' }}
                             </button>
-                            <button 
-                                type="button" 
-                                @click="closeShareLogsModal" 
-                                class="text-white/70 hover:text-white text-2xl font-bold p-1 leading-none transition cursor-pointer">
-                                &times;
+                            <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-700 cursor-pointer disabled:opacity-60" title="Segarkan data" aria-label="Segarkan data" :disabled="isLoadingShareLogs" @click="fetchShareLogs(false)">
+                                <svg class="w-4 h-4" :class="isLoadingShareLogs ? 'animate-spin' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                            </button>
+                            <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer" aria-label="Tutup" @click="closeShareLogsModal">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                             </button>
                         </div>
                     </div>
 
-                    <!-- Modal Body -->
-                    <div class="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 bg-slate-50/50">
-                        
-                        <!-- Stat Cards Row -->
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
-                                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Pengakses</p>
-                                <p class="text-xl sm:text-2xl font-black text-slate-900 mt-0.5">{{ shareLogsStats.total_accessors }} <span class="text-xs font-semibold text-slate-500 font-normal">Orang</span></p>
+                    <!-- Isi -->
+                    <div class="px-6 py-5 space-y-4 overflow-y-auto flex-1">
+                        <p v-if="pesanAkses" role="status" class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">{{ pesanAkses }}</p>
+                        <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div
+                                v-for="s in [
+                                    { label: 'Total pengakses', nilai: shareLogsStats.total_accessors },
+                                    { label: 'Total akses', nilai: shareLogsStats.total_hits },
+                                    { label: 'Personel', nilai: shareLogsStats.total_personel },
+                                    { label: 'Tamu', nilai: shareLogsStats.total_tamu },
+                                ]"
+                                :key="s.label"
+                                class="rounded-2xl border border-[#E2E8F0] p-4"
+                            >
+                                <dt class="text-xs font-semibold text-slate-500">{{ s.label }}</dt>
+                                <dd class="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">{{ (s.nilai || 0).toLocaleString('id-ID') }}</dd>
                             </div>
-                            <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
-                                <p class="text-[10px] font-bold text-indigo-500 uppercase tracking-wider">Total Frekuensi Akses</p>
-                                <p class="text-xl sm:text-2xl font-black text-indigo-900 mt-0.5">{{ shareLogsStats.total_hits }} <span class="text-xs font-semibold text-indigo-600 font-normal">Kali</span></p>
-                            </div>
-                            <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
-                                <p class="text-[10px] font-bold text-blue-500 uppercase tracking-wider">Personel Internal</p>
-                                <p class="text-xl sm:text-2xl font-black text-blue-900 mt-0.5">{{ shareLogsStats.total_personel }} <span class="text-xs font-semibold text-blue-600 font-normal">Akun</span></p>
-                            </div>
-                            <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
-                                <p class="text-[10px] font-bold text-amber-500 uppercase tracking-wider">Pengunjung Tamu</p>
-                                <p class="text-xl sm:text-2xl font-black text-amber-900 mt-0.5">{{ shareLogsStats.total_tamu }} <span class="text-xs font-semibold text-amber-600 font-normal">Tamu</span></p>
-                            </div>
+                        </dl>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                            <label class="sm:col-span-3 text-xs font-semibold text-slate-600">Cari
+                                <input v-model="shareLogsSearch" type="search" placeholder="Nama, pangkat, NRP, satuan, IP, atau folder" class="mt-1 w-full rounded-xl border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-blue-500" />
+                            </label>
+                            <label class="text-xs font-semibold text-slate-600">Tipe
+                                <select v-model="shareLogsTypeFilter" class="mt-1 w-full rounded-xl border-slate-200 text-sm text-slate-900 focus:border-blue-500 focus:ring-blue-500">
+                                    <option value="all">Semua</option>
+                                    <option value="personel">Personel</option>
+                                    <option value="tamu">Tamu</option>
+                                </select>
+                            </label>
                         </div>
 
-                        <!-- Filter & Search Toolbar -->
-                        <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                            <!-- Search Input -->
-                            <div class="relative flex-1">
-                                <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 pointer-events-none">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-                                </span>
-                                <input 
-                                    v-model="shareLogsSearch" 
-                                    type="text" 
-                                    placeholder="Cari Pangkat, Nama, NRP, Satuan, IP, atau Folder..." 
-                                    class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:border-indigo-600 focus:outline-none transition"
-                                />
-                            </div>
-
-                            <!-- Type Filter Pills -->
-                            <div class="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
-                                <button 
-                                    type="button" 
-                                    @click="shareLogsTypeFilter = 'all'" 
-                                    :class="shareLogsTypeFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs font-black' : 'text-slate-500 hover:text-slate-800 font-bold'" 
-                                    class="px-3 py-1.5 rounded-lg text-xs transition cursor-pointer">
-                                    Semua ({{ shareLogs.length }})
-                                </button>
-                                <button 
-                                    type="button" 
-                                    @click="shareLogsTypeFilter = 'personel'" 
-                                    :class="shareLogsTypeFilter === 'personel' ? 'bg-white text-indigo-700 shadow-2xs font-black' : 'text-slate-500 hover:text-slate-800 font-bold'" 
-                                    class="px-3 py-1.5 rounded-lg text-xs transition cursor-pointer flex items-center gap-1">
-                                    <span>Personel</span>
-                                </button>
-                                <button 
-                                    type="button" 
-                                    @click="shareLogsTypeFilter = 'tamu'" 
-                                    :class="shareLogsTypeFilter === 'tamu' ? 'bg-white text-amber-700 shadow-2xs font-black' : 'text-slate-500 hover:text-slate-800 font-bold'" 
-                                    class="px-3 py-1.5 rounded-lg text-xs transition cursor-pointer flex items-center gap-1">
-                                    <span>Tamu</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Table Content -->
-                        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-                            <div v-if="isLoadingShareLogs && shareLogs.length === 0" class="p-12 text-center text-slate-400 space-y-2">
-                                <div class="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                                <p class="text-xs font-bold">Memuat log akses folder berbagi...</p>
-                            </div>
-
-                            <div v-else-if="filteredShareLogs.length === 0" class="p-12 text-center text-slate-400 space-y-2">
-                                <div class="w-12 h-12 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
-                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                                </div>
-                                <p class="text-xs font-bold text-slate-600">Tidak ada data akses yang sesuai filter.</p>
-                                <p class="text-[11px] text-slate-400">Belum ada aktivitas akses atau kata kunci pencarian tidak ditemukan.</p>
-                            </div>
-
-                            <!-- Responsive Table -->
-                            <div v-else class="overflow-x-auto">
-                                <table class="w-full text-left border-collapse text-xs">
+                        <div class="rounded-2xl border border-[#E2E8F0] overflow-hidden">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse min-w-[1060px]">
                                     <thead>
-                                        <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-black tracking-wider">
-                                            <th class="py-3 px-4">Pengakses (Pangkat / Nama / NRP)</th>
-                                            <th class="py-3 px-3">Tipe</th>
-                                            <th class="py-3 px-3">Folder Yang Diakses</th>
-                                            <th class="py-3 px-3">Pukul Berapa Mengakses</th>
-                                            <th class="py-3 px-3">Alamat IP</th>
-                                            <th class="py-3 px-3 text-center">Frekuensi</th>
-                                            <th class="py-3 px-3">Status Sesi</th>
+                                        <tr class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide bg-slate-50/70 border-b border-slate-100">
+                                            <th class="py-3 px-5">Pengakses</th>
+                                            <th class="py-3 px-4">Folder</th>
+                                            <th class="py-3 px-4">Terakhir akses</th>
+                                            <th class="py-3 px-4 whitespace-nowrap">Alamat IP</th>
+                                            <th class="py-3 px-4 text-right">Akses</th>
+                                            <th class="py-3 px-4">Status</th>
+                                            <th class="py-3 px-5 text-right">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100">
-                                        <tr v-for="log in filteredShareLogs" :key="log.id" class="hover:bg-slate-50/70 transition">
-                                            
-                                            <!-- Pengakses (Pangkat, Nama, NRP, Satuan, WhatsApp) -->
-                                            <td class="py-3 px-4">
-                                                <div class="space-y-0.5">
-                                                    <div class="flex items-center gap-1.5 flex-wrap">
-                                                        <span v-if="log.pangkat && log.pangkat !== '-'" class="px-1.5 py-0.5 bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-extrabold rounded-md uppercase">
-                                                            {{ log.pangkat }}
-                                                        </span>
-                                                        <span class="font-black text-slate-900 uppercase text-xs">{{ log.nama }}</span>
-                                                    </div>
-                                                    <div class="text-[11px] text-slate-500 font-semibold flex items-center gap-2 flex-wrap">
-                                                        <span>NRP/NIP: <strong class="text-slate-700 font-mono">{{ log.nrp }}</strong></span>
-                                                        <span>&bull;</span>
-                                                        <span>{{ log.satuan }}</span>
-                                                    </div>
-                                                    <div v-if="log.whatsapp" class="text-[10.5px] text-emerald-700 font-bold flex items-center gap-1">
-                                                        <span>WA:</span>
-                                                        <a :href="'https://wa.me/' + log.whatsapp" target="_blank" class="hover:underline font-mono">{{ log.whatsapp }}</a>
-                                                    </div>
-                                                </div>
+                                        <tr v-for="log in filteredShareLogs" :key="log.id" class="align-top hover:bg-slate-50/60 transition-colors">
+                                            <!-- Pengakses -->
+                                            <td class="py-4 px-5 min-w-[220px]">
+                                                <p class="text-sm font-semibold text-slate-900">{{ log.nama && log.nama !== '-' ? log.nama : 'Nama tidak diisi' }}</p>
+                                                <p class="text-xs text-slate-600 mt-0.5">{{ log.access_type === 'personel' ? 'Personel' : 'Tamu' }}<template v-if="log.pangkat && !['-', 'Personel'].includes(log.pangkat)"> · {{ log.pangkat }}</template> · NRP {{ log.nrp || '-' }}</p>
+                                                <p v-if="log.whatsapp || (log.satuan && log.satuan !== '-')" class="text-xs text-slate-500 mt-0.5">
+                                                    <template v-if="log.satuan && log.satuan !== '-'">{{ log.satuan }}</template><template v-if="log.whatsapp && log.satuan && log.satuan !== '-'"> · </template><a v-if="log.whatsapp" :href="'https://wa.me/' + log.whatsapp" target="_blank" rel="noopener" class="whitespace-nowrap hover:text-blue-700 hover:underline tabular-nums">WA {{ log.whatsapp }}</a>
+                                                </p>
                                             </td>
 
-                                            <!-- Tipe Akses -->
-                                            <td class="py-3 px-3 whitespace-nowrap">
-                                                <span v-if="log.access_type === 'personel'" class="px-2 py-1 bg-blue-100 text-blue-800 border border-blue-200 rounded-lg text-[10px] font-black uppercase flex items-center gap-1 w-fit">
-                                                    <span>Personel</span>
-                                                </span>
-                                                <span v-else class="px-2 py-1 bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[10px] font-black uppercase flex items-center gap-1 w-fit">
-                                                    <span>Tamu Luar</span>
-                                                </span>
+                                            <!-- Folder -->
+                                            <td class="py-4 px-4">
+                                                <p class="text-sm text-slate-800 truncate max-w-[160px]" :title="log.share_name">{{ log.share_name }}</p>
+                                                <p class="text-xs text-slate-500 mt-0.5 truncate max-w-[160px]" :title="log.pc_name">PC {{ log.pc_name }}</p>
                                             </td>
 
-                                            <!-- Folder yang Diakses -->
-                                            <td class="py-3 px-3">
-                                                <div class="space-y-0.5 max-w-[200px]">
-                                                    <p class="font-extrabold text-slate-800 uppercase truncate" :title="log.share_name">
-                                                        {{ log.share_name }}
-                                                    </p>
-                                                    <p class="text-[10px] text-slate-400 font-semibold truncate">
-                                                        PC: {{ log.pc_name }}
-                                                    </p>
-                                                </div>
-                                            </td>
-
-                                            <!-- Pukul Berapa Mengakses (Timestamp) -->
-                                            <td class="py-3 px-3 whitespace-nowrap">
-                                                <div class="space-y-0.5">
-                                                    <p class="font-black text-slate-900 text-xs font-mono">
-                                                        {{ log.last_accessed_time }}
-                                                    </p>
-                                                    <p class="text-[10px] text-slate-400 font-semibold">
-                                                        {{ log.last_accessed_date }} ({{ log.time_ago }})
-                                                    </p>
-                                                </div>
+                                            <!-- Terakhir akses -->
+                                            <td class="py-4 px-4 whitespace-nowrap tabular-nums">
+                                                <p class="text-sm text-slate-800">{{ log.last_accessed_date }}<br>{{ log.last_accessed_time }}</p>
+                                                <p class="text-xs text-slate-500 mt-0.5">{{ log.time_ago }}</p>
                                             </td>
 
                                             <!-- Alamat IP -->
-                                            <td class="py-3 px-3 whitespace-nowrap">
-                                                <div class="flex items-center gap-1.5">
-                                                    <span class="font-mono text-xs font-bold text-slate-700 bg-slate-100 px-2 py-1 rounded-md border border-slate-200">
-                                                        {{ log.ip_address }}
-                                                    </span>
-                                                    <button 
-                                                        type="button" 
-                                                        @click="copyToClipboard(log.ip_address, 'IP Address')" 
-                                                        class="text-slate-400 hover:text-slate-700 p-1 rounded transition cursor-pointer" 
-                                                        title="Salin IP">
-                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                            <td class="py-4 px-4">
+                                                <div class="flex items-start gap-1">
+                                                    <span class="text-xs text-slate-700 tabular-nums break-all w-[125px]">{{ log.ip_address }}</span>
+                                                    <button type="button" class="-mt-1 w-6 h-6 shrink-0 inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-blue-700 cursor-pointer" title="Salin IP" :aria-label="`Salin IP ${log.ip_address}`" @click="copyToClipboard(log.ip_address, 'IP Address')">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
                                                     </button>
                                                 </div>
                                             </td>
 
-                                            <!-- Berapa Kali Akses -->
-                                            <td class="py-3 px-3 text-center whitespace-nowrap">
-                                                <span class="inline-flex items-center px-2.5 py-1 rounded-xl text-xs font-black bg-indigo-50 border border-indigo-200 text-indigo-800 shadow-2xs">
-                                                    {{ log.access_count }}x Akses
+                                            <!-- Jumlah akses -->
+                                            <td class="py-4 px-4 text-right whitespace-nowrap text-sm text-slate-800 tabular-nums">{{ log.access_count }}x</td>
+
+                                            <!-- Status sesi -->
+                                            <td class="py-4 px-4 whitespace-nowrap">
+                                                <span v-if="log.dicabut" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Dicabut
                                                 </span>
+                                                <span v-else-if="log.access_type === 'tamu' && log.is_expired" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Kedaluwarsa
+                                                </span>
+                                                <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>{{ log.access_type === 'tamu' ? 'Sesi aktif' : 'Terdaftar' }}
+                                                </span>
+                                                <p v-if="log.dicabut" class="text-xs text-slate-500 mt-1 whitespace-normal break-words max-w-[180px]">{{ log.alasan_cabut }}</p>
+                                                <p v-else-if="log.access_type === 'tamu' && log.expires_at" class="text-xs text-slate-500 mt-1 tabular-nums">s/d {{ log.expires_at }}</p>
                                             </td>
 
-                                            <!-- Status Sesi -->
-                                            <td class="py-3 px-3 whitespace-nowrap">
-                                                <div v-if="log.access_type === 'tamu'">
-                                                    <span v-if="log.is_expired" class="px-2 py-0.5 bg-rose-100 text-rose-700 rounded-md text-[10px] font-bold">
-                                                        Kadaluarsa
-                                                    </span>
-                                                    <span v-else class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-md text-[10px] font-bold">
-                                                        Sesi Aktif
-                                                    </span>
-                                                    <p v-if="log.expires_at" class="text-[9px] text-slate-400 mt-0.5">
-                                                        s/d {{ log.expires_at }}
-                                                    </p>
-                                                </div>
-                                                <div v-else>
-                                                    <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-md text-[10px] font-bold">
-                                                        Terdaftar
-                                                    </span>
-                                                </div>
+                                            <!-- Aksi -->
+                                            <td class="py-4 px-5 text-right whitespace-nowrap">
+                                                <button v-if="log.dicabut" type="button" class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium cursor-pointer disabled:opacity-60" :disabled="memprosesCabut" @click="pulihkanAkses(log)">Pulihkan</button>
+                                                <button v-else type="button" class="h-8 px-2.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer" @click="bukaCabut(log)">Cabut akses</button>
                                             </td>
-
+                                        </tr>
+                                        <tr v-if="filteredShareLogs.length === 0">
+                                            <td colspan="7" class="py-10 text-center text-sm text-slate-500">
+                                                {{ isLoadingShareLogs ? 'Memuat data akses…' : shareLogs.length ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada yang membuka folder berbagi.' }}
+                                            </td>
                                         </tr>
                                     </tbody>
                                 </table>
                             </div>
+                            <p class="px-5 py-3 border-t border-slate-100 text-xs text-slate-500">Menampilkan {{ filteredShareLogs.length }} dari {{ shareLogs.length }} data</p>
                         </div>
                     </div>
 
-                    <!-- Modal Footer -->
-                    <div class="p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 shrink-0 text-xs text-slate-500">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full" :class="isRealtimeActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'"></span>
-                            <span>Status: <strong>{{ isRealtimeActive ? 'Pembaruan Realtime Aktif (Tiap 3 Detik)' : 'Jeda Pembaruan' }}</strong></span>
-                            <span v-if="lastUpdatedTime">&bull; Terakhir dicek: <strong>{{ lastUpdatedTime }}</strong></span>
-                        </div>
-                        <button 
-                            type="button" 
-                            @click="closeShareLogsModal" 
-                            class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer">
-                            Tutup
-                        </button>
+                    <!-- Kaki -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-4 border-t border-slate-100 bg-slate-50/60 rounded-b-2xl shrink-0">
+                        <p class="text-xs text-slate-500">
+                            {{ isRealtimeActive ? 'Diperbarui otomatis tiap 3 detik' : 'Pembaruan otomatis dijeda' }}<template v-if="lastUpdatedTime"> · terakhir dicek {{ lastUpdatedTime }}</template>
+                        </p>
+                        <button type="button" class="inline-flex items-center justify-center h-10 px-4 rounded-xl text-sm font-semibold transition cursor-pointer bg-blue-600 hover:bg-blue-700 text-white" @click="closeShareLogsModal">Tutup</button>
                     </div>
                 </div>
+            </div>
+
+            <!-- Dialog alasan pencabutan -->
+            <div v-if="isShareLogsModalOpen && logDicabut" class="fixed inset-0 z-[310] bg-slate-900/40 flex items-center justify-center p-4 overflow-y-auto font-sans" role="dialog" aria-modal="true" aria-labelledby="judul-cabut-akses">
+                <form class="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 my-auto" @submit.prevent="cabutAkses">
+                    <div class="px-6 py-4 border-b border-slate-100">
+                        <h3 id="judul-cabut-akses" class="text-base font-bold text-slate-900">Cabut akses folder</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">{{ logDicabut.nama && logDicabut.nama !== '-' ? logDicabut.nama : (logDicabut.whatsapp || 'Pengakses') }} tidak bisa lagi membuka {{ logDicabut.share_name }}.</p>
+                    </div>
+                    <div class="px-6 py-5">
+                        <label class="block text-xs font-semibold text-slate-600">Alasan
+                            <textarea v-model="alasanCabut" rows="4" required minlength="5" maxlength="500" autofocus placeholder="Contoh: masa penugasan sudah selesai" class="mt-1 w-full rounded-xl border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-blue-500"></textarea>
+                        </label>
+                        <p class="text-xs text-slate-500 mt-1">{{ logDicabut.whatsapp ? `Alasan ini dikirim ke WhatsApp ${logDicabut.whatsapp}.` : logDicabut.access_type === 'personel' ? 'Alasan ini dikirim ke nomor WhatsApp di profil personel.' : 'Nomor WhatsApp tidak tersedia, jadi alasan tidak dikirim.' }}</p>
+                        <p v-if="galatCabut" role="alert" class="text-xs text-rose-600 mt-2">{{ galatCabut }}</p>
+                    </div>
+                    <div class="flex justify-end gap-2 px-6 py-4 border-t border-slate-100 bg-slate-50/60 rounded-b-2xl">
+                        <button type="button" class="h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer disabled:opacity-60" :disabled="memprosesCabut" @click="logDicabut = null">Batal</button>
+                        <button type="submit" class="h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold cursor-pointer disabled:opacity-60" :disabled="memprosesCabut">{{ memprosesCabut ? 'Memproses…' : 'Cabut akses' }}</button>
+                    </div>
+                </form>
             </div>
         </Teleport>
     </AuthenticatedLayout>

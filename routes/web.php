@@ -196,6 +196,8 @@ Route::middleware(['auth', 'office.only'])->group(function () {
     Route::delete('/pc-backup/share/{id}', [BackupShareController::class, 'revokeShare'])->name('backup.share.revoke');
     Route::delete('/pc-backup/share/{id}/guest', [BackupShareController::class, 'revokeGuestLink'])->name('backup.share.revoke-guest');
     Route::get('/pc-backup/share/access-logs', [BackupShareController::class, 'getAccessLogs'])->name('admin.backup.share-access-logs');
+    Route::post('/pc-backup/share/access-logs/{log}/revoke', [BackupShareController::class, 'revokeAccess'])->whereNumber('log')->middleware('throttle:30,1')->name('admin.backup.share-access-revoke');
+    Route::post('/pc-backup/share/access-logs/{log}/restore', [BackupShareController::class, 'restoreAccess'])->whereNumber('log')->name('admin.backup.share-access-restore');
 
     // --- FITUR PREVIEW & KONVERSI SONY RAW (.ARW) KE JPG HD ---
     Route::get('/pc-backup/preview-arw/{id}', [BackupController::class, 'previewArw'])->name('backup.preview-arw');

@@ -37,7 +37,32 @@ class BackupShareAccessLog extends Model
         'first_accessed_at' => 'datetime',
         'last_accessed_at' => 'datetime',
         'expires_at' => 'datetime',
+        'revoked_at' => 'datetime',
     ];
+
+    /** Kolom pencabutan ada setelah migrasi; sebelum itu belum ada akses yang bisa dicabut. */
+    public static function bisaDicabut(): bool
+    {
+        return Schema::hasColumn('backup_share_access_logs', 'revoked_at');
+    }
+
+    /** Pencabutan yang berlaku untuk pengakses ini di folder tersebut: akunnya, atau nomor WA / NRP yang ia isi sebagai tamu. */
+    public static function pencabutan(int $shareId, ?int $userId, ?string $whatsapp = null, ?string $nrp = null): ?self
+    {
+        $nrp = trim((string) $nrp);
+        $nrp = $nrp === '-' ? '' : $nrp;
+        if ((!$userId && blank($whatsapp) && $nrp === '') || !self::bisaDicabut()) {
+            return null;
+        }
+
+        return self::where('backup_share_id', $shareId)->whereNotNull('revoked_at')
+            ->where(function ($q) use ($userId, $whatsapp, $nrp) {
+                $q->when($userId, fn ($w) => $w->orWhere('user_id', $userId))
+                    ->when(filled($whatsapp), fn ($w) => $w->orWhere('whatsapp', $whatsapp))
+                    ->when($nrp !== '', fn ($w) => $w->orWhere('nrp', $nrp));
+            })
+            ->latest('revoked_at')->first();
+    }
 
     public function share(): BelongsTo
     {

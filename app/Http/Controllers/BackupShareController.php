@@ -209,6 +209,10 @@ class BackupShareController extends Controller
         $sessionKey = 'verified_backup_share_' . $share->id;
         $isVerified = session()->get($sessionKey) === true;
 
+        if ($cabut = $this->pencabutan($share)) {
+            return $this->renderPinView($share, $token, false, $cabut);
+        }
+
         // Jika belum memasukkan PIN yang benar
         if (!$isVerified) {
             return $this->renderPinView($share, $token, false);
@@ -273,6 +277,10 @@ class BackupShareController extends Controller
                 'shareToken' => $token,
                 'personnelUrl' => route('backup.shared.view', $token),
             ]);
+        }
+
+        if ($cabut = $this->pencabutan($share)) {
+            return $this->renderPinView($share, $token, true, $cabut);
         }
 
         $sessionKey = 'verified_backup_share_' . $share->id;
@@ -343,6 +351,10 @@ class BackupShareController extends Controller
         }
 
         RateLimiter::clear($throttleKey);
+
+        if ($cabut = $this->pencabutan($share)) {
+            return response()->json(['status' => 'error', 'message' => $cabut], 403);
+        }
 
         // Catat keberhasilan verifikasi ke dalam session
         session()->put('verified_backup_share_' . $share->id, true);
@@ -440,6 +452,10 @@ class BackupShareController extends Controller
             $waNormalized = '62' . substr($waRaw, 1);
         } else {
             $waNormalized = $waRaw;
+        }
+
+        if ($cabut = $this->pencabutan($share) ?? $this->pencabutan($share, $waNormalized, (string) $request->nrp)) {
+            return response()->json(['status' => 'error', 'message' => $cabut], 403);
         }
 
         $durationHours = (int)($share->guest_duration_hours ?: 24);
@@ -732,10 +748,100 @@ class BackupShareController extends Controller
     }
 
     /**
+     * Pesan penolakan bila akses pengunjung ini sudah dicabut Admin (sesi PIN-nya ikut dihapus), selain itu null.
+     * Tanpa $whatsapp / $nrp, identitas tamu diambil dari sesi yang sedang berjalan.
+     */
+    private function pencabutan(BackupShare $share, ?string $whatsapp = null, ?string $nrp = null): ?string
+    {
+        $tamu = session()->get('guest_backup_share_' . $share->id, []);
+        $log = BackupShareAccessLog::pencabutan($share->id, Auth::id(), $whatsapp ?? $tamu['whatsapp'] ?? null, $nrp ?? $tamu['nrp'] ?? null);
+        if (!$log) {
+            return null;
+        }
+        session()->forget([
+            'verified_backup_share_' . $share->id,
+            'guest_backup_share_expires_at_' . $share->id,
+        ]);
+
+        return "Akses Anda ke folder ini telah dicabut oleh Admin. Alasan: {$log->revoke_reason}";
+    }
+
+    /**
+     * Cabut akses satu pengakses folder berbagi (khusus Admin). Alasannya dikirim ke WhatsApp yang bersangkutan.
+     */
+    public function revokeAccess(Request $request, BackupShareAccessLog $log)
+    {
+        abort_unless(\App\Support\MobileAccess::isSuperAdmin($request->user()), 403, 'Khusus Administrator.');
+        $data = $request->validate(['alasan' => 'required|string|min:5|max:500'], [
+            'alasan.required' => 'Alasan wajib diisi.',
+            'alasan.min' => 'Alasan minimal 5 karakter.',
+            'alasan.max' => 'Alasan maksimal 500 karakter.',
+        ]);
+
+        if (!BackupShareAccessLog::bisaDicabut()) {
+            return response()->json(['message' => 'Kolom pencabutan belum ada. Jalankan php artisan migrate di server.'], 503);
+        }
+        if (!$log->user_id && blank($log->whatsapp) && in_array(trim((string) $log->nrp), ['', '-'], true)) {
+            return response()->json(['message' => 'Pengakses ini tidak punya nomor WhatsApp atau NRP, jadi tidak bisa dikenali. Ganti PIN folder untuk memutus aksesnya.'], 422);
+        }
+
+        // Satu pencabutan saja walau tombol ditekan dua kali, supaya pesan WA tidak dobel.
+        $berhasil = BackupShareAccessLog::whereKey($log->id)->whereNull('revoked_at')
+            ->update(['revoked_at' => now(), 'revoked_by' => $request->user()->id, 'revoke_reason' => trim($data['alasan'])]);
+        if (!$berhasil) {
+            return response()->json(['message' => 'Akses ini sudah dicabut sebelumnya.'], 409);
+        }
+
+        Log::info("Akses folder share ID {$log->backup_share_id} milik log ID {$log->id} dicabut oleh pengguna ID {$request->user()->id}.");
+
+        $nomor = $log->whatsapp ?: $log->user?->phone;
+        if (blank($nomor)) {
+            return response()->json(['message' => 'Akses dicabut. Pesan tidak dikirim karena nomor WhatsApp tidak tersedia.', 'wa' => null]);
+        }
+
+        $share = $log->share;
+        $folder = $share?->share_name ?: ($share?->folder?->file_name ?: ($share?->pc?->pc_name ?: 'Folder Berbagi'));
+        $nama = trim(($log->pangkat && !in_array($log->pangkat, ['-', 'Personel'], true) ? $log->pangkat . ' ' : '') . ($log->nama !== '-' ? $log->nama : ''));
+        $hasil = WhatsappService::kirim($nomor, implode("\n", [
+            '*SINDEN - PENCABUTAN AKSES FOLDER*',
+            '',
+            'Yth. *' . ($nama ?: 'Bapak/Ibu') . '*',
+            '',
+            'Akses Anda ke folder berbagi berikut telah dicabut:',
+            "Folder : *{$folder}*",
+            'Waktu : ' . now()->format('d/m/Y H:i') . ' WIB',
+            'Alasan : ' . trim($data['alasan']),
+            '',
+            'Bila ada pertanyaan, silakan hubungi Admin SINDEN.',
+        ]), null, true); // pesan wajib: tetap dikirim walau notifikasi WA umum dimatikan
+
+        return response()->json(['wa' => $hasil, 'message' => match ($hasil) {
+            WhatsappService::TERKIRIM => 'Akses dicabut dan alasannya sudah dikirim ke WhatsApp.',
+            WhatsappService::TIDAK_PASTI => 'Akses dicabut, tetapi pengiriman WhatsApp belum pasti. Cek menu Log WhatsApp.',
+            default => 'Akses dicabut, tetapi WhatsApp gagal terkirim. Lihat alasannya di menu Log WhatsApp.',
+        }]);
+    }
+
+    /** Pulihkan akses yang sebelumnya dicabut (khusus Admin). Pengakses tetap harus memasukkan PIN lagi. */
+    public function restoreAccess(Request $request, BackupShareAccessLog $log)
+    {
+        abort_unless(\App\Support\MobileAccess::isSuperAdmin($request->user()), 403, 'Khusus Administrator.');
+        if (BackupShareAccessLog::bisaDicabut()) {
+            $log->forceFill(['revoked_at' => null, 'revoked_by' => null, 'revoke_reason' => null])->save();
+        }
+
+        return response()->json(['message' => 'Akses dipulihkan. Pengakses perlu memasukkan PIN lagi.']);
+    }
+
+    /**
      * Memvalidasi sesi akses folder berbagi dan memeriksa masa berlaku akses tamu
      */
     private function validateShareSession(BackupShare $share): void
     {
+        if ($cabut = $this->pencabutan($share)) {
+            abort(403, $cabut);
+        }
+
         $sessionKey = 'verified_backup_share_' . $share->id;
         if (session()->get($sessionKey) !== true) {
             abort(403, 'Otoritas PIN keamanan belum terverifikasi.');
@@ -1177,6 +1283,8 @@ class BackupShareController extends Controller
                 'first_accessed_at' => $log->first_accessed_at ? $log->first_accessed_at->format('d/m/Y H:i') . ' WIB' : '-',
                 'expires_at' => $log->expires_at ? $log->expires_at->format('d/m/Y H:i') . ' WIB' : null,
                 'is_expired' => $isExpired,
+                'dicabut' => $log->revoked_at !== null,
+                'alasan_cabut' => $log->revoke_reason,
                 'share_id' => $log->backup_share_id,
                 'share_name' => $shareTitle,
                 'pc_name' => $share?->pc?->pc_name ?: '-',
