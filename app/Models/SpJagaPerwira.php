@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class SpJagaPerwira extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Models\Concerns\BisaDicariTerenkripsi;
 
     protected $fillable = [
         'sp_jaga_id',
@@ -28,7 +28,17 @@ class SpJagaPerwira extends Model
     ];
 
     protected $casts = [
-        'tgl_list' => 'array',
+        'tgl_list' => \App\Casts\Rahasia::class . ':array',
+        'nama' => \App\Casts\Rahasia::class,
+        'pangkat_korps' => \App\Casts\Rahasia::class,
+        'nrp' => \App\Casts\Rahasia::class,
+        'tgl_1' => \App\Casts\Rahasia::class,
+        'tgl_2' => \App\Casts\Rahasia::class,
+        'tgl_3' => \App\Casts\Rahasia::class,
+        'tgl_4' => \App\Casts\Rahasia::class,
+        'tgl_5' => \App\Casts\Rahasia::class,
+        'tgl_6' => \App\Casts\Rahasia::class,
+        'tgl_7' => \App\Casts\Rahasia::class,
         'aktif' => 'boolean',
     ];
 

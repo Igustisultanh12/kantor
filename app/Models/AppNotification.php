@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class AppNotification extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Models\Concerns\BisaDicariTerenkripsi;
 
     protected $fillable = [
         'user_id',
@@ -20,6 +20,7 @@ class AppNotification extends Model
     ];
 
     protected $casts = [
+        'message' => \App\Casts\Rahasia::class,
         'is_read' => 'boolean',
     ];
 

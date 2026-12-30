@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
  */
 class SkhppPhotoRequest extends Model
 {
+    use \App\Models\Concerns\BisaDicariTerenkripsi;
+
     public const MASA_LINK_JAM = 72;
     public const STATUS_TERBUKA = ['menunggu_foto', 'foto_diterima'];
 
@@ -26,6 +28,10 @@ class SkhppPhotoRequest extends Model
 
     protected $casts = [
         'is_pernikahan' => 'boolean',
+        'nama' => \App\Casts\Rahasia::class,
+        'pengantar_dari' => \App\Casts\Rahasia::class,
+        'pengantar_nomor' => \App\Casts\Rahasia::class,
+        'kegiatan' => \App\Casts\Rahasia::class,
         'pengantar_tanggal' => 'date',
         'expires_at' => 'datetime',
         'uploaded_at' => 'datetime',

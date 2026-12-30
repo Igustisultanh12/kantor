@@ -19,6 +19,7 @@ class SkhppPhotoRequestModelTest extends TestCase
         (require database_path('migrations/2026_12_04_100000_add_token_hash_lama_to_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_04_110000_make_letter_details_nullable_on_skhpp_photo_requests_table.php'))->up();
         (require database_path('migrations/2026_12_15_100000_add_pemohon_identity_columns.php'))->up();
+        (require database_path('migrations/2026_12_30_140000_widen_skhpp_and_sp_jaga_columns.php'))->up();
     }
 
     private function permintaan(array $over = []): SkhppPhotoRequest

@@ -68,7 +68,7 @@ class PerbaikiNomorSpJaga extends Command
             foreach ($ubah as [$sp, $nomor, $romawi]) {
                 // Tanpa menyentuh updated_at agar tidak terbaca sebagai perubahan isi setelah TTE.
                 SpJaga::where('id', $sp->id)->orWhere('revisi_dari_id', $sp->id)
-                    ->toBase()->update(['nomor_sprin' => $nomor, 'bulan_romawi' => $romawi]);
+                    ->toBase()->update(['nomor_sprin' => \App\Casts\Rahasia::kunci($nomor), 'bulan_romawi' => $romawi]);
             }
         });
 

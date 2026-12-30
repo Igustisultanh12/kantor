@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Skhpp extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Models\Concerns\BisaDicariTerenkripsi;
 
     protected $table = 'skhpps';
 
@@ -66,6 +66,25 @@ class Skhpp extends Model
         'is_mitra_pks' => 'boolean',
         'nomor_tulis_tangan' => 'boolean',
         'nik' => \App\Casts\Rahasia::class,
+        'nomor_skhpp' => \App\Casts\Rahasia::class,
+        'nomor_manual' => \App\Casts\Rahasia::class,
+        'surat_pengantar' => \App\Casts\Rahasia::class,
+        'nama' => \App\Casts\Rahasia::class,
+        'pangkat_korps_nrp' => \App\Casts\Rahasia::class,
+        'jabatan_pekerjaan' => \App\Casts\Rahasia::class,
+        'tempat_lahir' => \App\Casts\Rahasia::class,
+        'jenis_kelamin' => \App\Casts\Rahasia::class,
+        'agama' => \App\Casts\Rahasia::class,
+        'alamat' => \App\Casts\Rahasia::class,
+        'satuan' => \App\Casts\Rahasia::class,
+        'peruntukan' => \App\Casts\Rahasia::class,
+        'kegiatan' => \App\Casts\Rahasia::class,
+        'label_foto_1' => \App\Casts\Rahasia::class,
+        'label_foto_2' => \App\Casts\Rahasia::class,
+        'operator_name' => \App\Casts\Rahasia::class,
+        'operator_nrp_pangkat' => \App\Casts\Rahasia::class,
+        'catatan_revisi' => \App\Casts\Rahasia::class,
+        'tinjauan_catatan' => \App\Casts\Rahasia::class,
         'tanggal_lahir' => \App\Casts\Rahasia::class . ':tanggal', // tanpa jam: kalau dikirim sebagai UTC, form Edit memundurkannya sehari
         'tanggal_skhpp' => 'date',
         'submitted_at' => 'datetime',

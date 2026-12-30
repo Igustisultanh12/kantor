@@ -35,6 +35,7 @@ class PemohonApiTest extends TestCase
             '2026_08_07_120000_create_app_notifications_table', '2026_12_10_100000_create_api_integration_tables',
             '2026_12_14_100000_add_is_reclassified_to_api_tombstones_table', '2026_12_15_100000_add_pemohon_identity_columns',
             '2026_12_15_140000_create_chat_pemohon_tables',
+            '2026_12_30_140000_widen_skhpp_and_sp_jaga_columns',
         ] as $m) {
             (require database_path("migrations/{$m}.php"))->up();
         }

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class SpJaga extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Models\Concerns\BisaDicariTerenkripsi;
 
     protected $fillable = [
         'revisi_dari_id',
@@ -47,7 +47,15 @@ class SpJaga extends Model
         'tmt_selesai' => 'date:Y-m-d',
         'tanggal_surat' => 'date:Y-m-d',
         'approved_at' => 'datetime',
-        'tukar_libur' => 'array',
+        'tukar_libur' => \App\Casts\Rahasia::class . ':array',
+        'nomor_sprin' => \App\Casts\Rahasia::class,
+        'revisi_alasan' => \App\Casts\Rahasia::class,
+        'perwira_tertua_nama' => \App\Casts\Rahasia::class,
+        'perwira_tertua_pangkat_nrp' => \App\Casts\Rahasia::class,
+        'perwira_tertua_jabatan' => \App\Casts\Rahasia::class,
+        'penandatangan_nama' => \App\Casts\Rahasia::class,
+        'penandatangan_pangkat_nrp' => \App\Casts\Rahasia::class,
+        'penandatangan_jabatan' => \App\Casts\Rahasia::class,
     ];
 
     private const ROMAWI = [1 => 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];

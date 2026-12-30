@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class SkhppMember extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Models\Concerns\BisaDicariTerenkripsi;
 
     protected $table = 'skhpp_members';
 
@@ -22,6 +22,14 @@ class SkhppMember extends Model
         'jabatan',
         'usaha',
         'lokasi_usaha',
+    ];
+
+    protected $casts = [
+        'nama' => \App\Casts\Rahasia::class,
+        'pangkat_nrp_nik' => \App\Casts\Rahasia::class,
+        'jabatan' => \App\Casts\Rahasia::class,
+        'usaha' => \App\Casts\Rahasia::class,
+        'lokasi_usaha' => \App\Casts\Rahasia::class,
     ];
 
     public function skhpp()

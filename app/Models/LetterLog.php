@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class LetterLog extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Models\Concerns\BisaDicariTerenkripsi;
 
     /**
      * Daftarkan kolom yang boleh diisi (Mass Assignment).
@@ -33,6 +33,8 @@ class LetterLog extends Model
      * Memastikan 'is_archived' terbaca sebagai boolean dan 'date' sebagai objek tanggal.
      */
     protected $casts = [
+        'subject' => \App\Casts\Rahasia::class,
+        'recipient' => \App\Casts\Rahasia::class,
         'is_archived' => 'boolean',
         'date' => 'date',
         'sequence' => 'string', // Mempertegas bahwa sequence sekarang adalah String (Huruf)

@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Letter extends Model
 {
+    use \App\Models\Concerns\BisaDicariTerenkripsi;
+
     /** Status disposisi surat masuk. null = surat lama / bukan surat masuk (tidak terkunci). */
     public const DISPOSISI_MENUNGGU = 'menunggu';
     public const DISPOSISI_DIDISPOSISI = 'didisposisi';
@@ -37,6 +39,8 @@ class Letter extends Model
     public const TIPE_DISPOSISI = ['masuk', 'telegram'];
 
     protected $casts = [
+        'subject' => \App\Casts\Rahasia::class,
+        'issuer' => \App\Casts\Rahasia::class,
         'received_at' => 'date:Y-m-d',
     ];
 

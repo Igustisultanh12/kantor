@@ -7,11 +7,18 @@ use Illuminate\Database\Eloquent\Model;
 
 class ScSubmission extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Models\Concerns\BisaDicariTerenkripsi;
 
     protected $guarded = ['id'];
 
     protected $casts = [
+        'nama' => \App\Casts\Rahasia::class,
+        'pangkat_korps' => \App\Casts\Rahasia::class,
+        'jabatan' => \App\Casts\Rahasia::class,
+        'kesatuan' => \App\Casts\Rahasia::class,
+        'keperluan' => \App\Casts\Rahasia::class,
+        'catatan_petugas' => \App\Casts\Rahasia::class,
+        'taken_by' => \App\Casts\Rahasia::class,
         'current_stage' => 'integer',
         'is_taken' => 'boolean',
         'otomatis' => 'boolean',
@@ -324,7 +331,7 @@ class ScSubmission extends Model
                 }
                 if (!\Illuminate\Support\Facades\Schema::hasColumn('sc_submissions', 'taken_by')) {
                     \Illuminate\Support\Facades\Schema::table('sc_submissions', function (\Illuminate\Database\Schema\Blueprint $table) {
-                        $table->string('taken_by')->nullable();
+                        $table->text('taken_by')->nullable();
                     });
                 }
 
@@ -359,22 +366,22 @@ class ScSubmission extends Model
                     $table->string('tracking_code')->nullable()->unique();
                     $table->string('nomor_resi')->nullable()->index();
                     $table->string('tipe_permohonan')->nullable()->default('baru');
-                    $table->string('nama')->nullable();
-                    $table->string('pangkat_korps')->nullable();
+                    $table->text('nama')->nullable();
+                    $table->text('pangkat_korps')->nullable();
                     $table->string('identifier_type')->default('nrp');
                     $table->text('identifier_number')->nullable();
                     $table->text('tanggal_lahir')->nullable();
                     $table->string('identitas_hash', 64)->nullable()->index();
-                    $table->string('kesatuan')->nullable();
-                    $table->string('jabatan')->nullable();
+                    $table->text('kesatuan')->nullable();
+                    $table->text('jabatan')->nullable();
                     $table->text('phone')->nullable();
-                    $table->string('keperluan')->nullable();
+                    $table->text('keperluan')->nullable();
                     $table->unsignedTinyInteger('current_stage')->default(1)->index();
                     $table->string('status', 50)->default('proses')->index();
                     $table->boolean('is_taken')->default(false)->index();
                     $table->timestamp('taken_at')->nullable()->index();
                     $table->date('tanggal_sc')->nullable()->index();
-                    $table->string('taken_by')->nullable();
+                    $table->text('taken_by')->nullable();
                     $table->unsignedBigInteger('skhpp_id')->nullable();
                     $table->unsignedBigInteger('skhpp_photo_request_id')->nullable()->index();
                     $table->boolean('otomatis')->nullable()->default(false);

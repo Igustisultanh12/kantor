@@ -103,16 +103,16 @@ class GlobalSearchController extends Controller
         // 4. Berkas SKHPP
         $skhpp = Skhpp::where(function ($q) use ($query) {
                 $q->where('nomor_skhpp', 'like', "%{$query}%")
-                    ->orWhere('nama_pemohon', 'like', "%{$query}%");
+                    ->orWhere('nama', 'like', "%{$query}%");
             })
             ->latest()
             ->take(5)
-            ->get(['id', 'nomor_skhpp', 'nama_pemohon', 'status'])
+            ->get(['id', 'nomor_skhpp', 'nama', 'status'])
             ->map(function ($s) {
                 return [
                     'id' => $s->id,
-                    'title' => $s->nomor_skhpp ?: "SKHPP Pemohon: {$s->nama_pemohon}",
-                    'subtitle' => "Pemohon: {$s->nama_pemohon} - Status: " . strtoupper($s->status),
+                    'title' => $s->nomor_skhpp ?: "SKHPP Pemohon: {$s->nama}",
+                    'subtitle' => "Pemohon: {$s->nama} - Status: " . strtoupper($s->status),
                     'url' => route('skhpp.index'),
                 ];
             });

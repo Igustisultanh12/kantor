@@ -370,6 +370,150 @@ class EnkripsiTest extends TestCase
         $this->assertSame('1991-02-03', substr((string) $this->mentah('users', 'birth_date', $id), 0, 10));
     }
 
+    /** Kolom ber-cast Rahasia dan daftar konversi harus sama, supaya tidak ada data lama yang tertinggal. */
+    public function test_daftar_konversi_sama_dengan_cast_model(): void
+    {
+        foreach ([User::class, Skhpp::class, \App\Models\SkhppMember::class, \App\Models\SpJaga::class, \App\Models\SpJagaPerwira::class, \App\Models\SpJagaAnggota::class,
+            \App\Models\ScSubmission::class, \App\Models\LetterLog::class, \App\Models\Letter::class, \App\Models\SignatureRequest::class, \App\Models\AppNotification::class] as $kelas) {
+            $m = new $kelas;
+            $cast = array_keys(array_filter($m->getCasts(), fn ($c) => str_starts_with($c, Rahasia::class)));
+            $this->assertEqualsCanonicalizing($cast, \App\Console\Commands\EnkripsiData::KOLOM[$m->getTable()], $kelas);
+        }
+        $m = new \App\Models\SkhppPhotoRequest;
+        $this->assertEqualsCanonicalizing(array_keys(array_filter($m->getCasts(), fn ($c) => str_starts_with($c, Rahasia::class))), \App\Console\Commands\EnkripsiData::KOLOM[$m->getTable()]);
+    }
+
+    public function test_skhpp_dan_sp_jaga_lama_dikonversi_dan_tetap_berfungsi(): void
+    {
+        foreach ([
+            '2026_08_05_130000_create_skhpps_and_skhpp_members_tables', '2026_11_16_100000_add_form_fields_to_skhpps_table',
+            '2026_11_16_170000_add_manual_signature_to_skhpps_table', '2026_11_18_120000_add_lampiran_title_fields_to_skhpps_table',
+            '2026_11_25_100000_add_mitra_pks_to_skhpps_table', '2026_12_03_100000_create_skhpp_photo_requests_table',
+            '2026_12_04_110000_make_letter_details_nullable_on_skhpp_photo_requests_table', '2026_12_15_100000_add_pemohon_identity_columns',
+            '2026_08_31_110000_create_sp_jagas_tables', '2026_11_18_100000_add_revision_to_sp_jagas_table',
+            '2026_11_30_100000_add_aktif_to_sp_jaga_perwiras_table', '2026_11_30_110000_add_tukar_libur_to_sp_jagas_table',
+        ] as $f) {
+            (require database_path("migrations/{$f}.php"))->up();
+        }
+        $admin = $this->makeUser(['role' => 'admin'])->id;
+        // Data lama: teks biasa, ditulis langsung ke database.
+        $isi = ['surat_pengantar' => 'RAHASIAKU', 'jabatan_pekerjaan' => 'RAHASIAKU', 'tempat_lahir' => 'RAHASIAKU', 'tanggal_lahir' => '1990-05-07',
+            'agama' => 'RAHASIAKU', 'alamat' => 'RAHASIAKU', 'peruntukan' => 'RAHASIAKU', 'jenis_kelamin' => 'Perempuan'];
+        $a = DB::table('skhpps')->insertGetId($isi + ['nama' => 'Ketut RAHASIAKU', 'nomor_skhpp' => 'R / 7 / SKHPP / I / 2026', 'nomor_urut' => 7, 'tahun' => 2026, 'verification_code' => 'SKHPP-A', 'updated_at' => '2020-01-01 00:00:00']);
+        $b = DB::table('skhpps')->insertGetId($isi + ['nama' => 'Wayan RAHASIAKU', 'nomor_urut' => 8, 'tahun' => 2026, 'verification_code' => 'SKHPP-B']);
+        DB::table('skhpp_members')->insert(['skhpp_id' => $a, 'nama' => 'RAHASIAKU', 'pangkat_nrp_nik' => 'RAHASIAKU', 'jabatan' => 'RAHASIAKU']);
+        DB::table('skhpp_photo_requests')->insert(['nama' => 'Made RAHASIAKU', 'pengantar_dari' => 'RAHASIAKU', 'pengantar_nomor' => 'RAHASIAKU', 'kegiatan' => 'RAHASIAKU']);
+        $sp = DB::table('sp_jagas')->insertGetId(['nomor_sprin' => 'Sprin/ 50 /XI/2026', 'nomor_urut' => '50', 'bulan' => 11, 'tahun' => 2026, 'perwira_tertua_nama' => 'RAHASIAKU',
+            'penandatangan_nama' => 'RAHASIAKU', 'revisi_alasan' => 'RAHASIAKU', 'tukar_libur' => json_encode([['a' => ['nama' => 'RAHASIAKU'], 'b' => ['nama' => 'RAHASIAKU']]]), 'created_by' => $admin]);
+        DB::table('sp_jaga_perwiras')->insert(['sp_jaga_id' => $sp, 'nama' => 'RAHASIAKU', 'nrp' => 'RAHASIAKU', 'tgl_1' => '3', 'tgl_list' => '[3,9]']);
+        DB::table('sp_jaga_anggotas')->insert(['sp_jaga_id' => $sp, 'tanggal_list_text' => '1, 5', 'tanggal_array' => '[1,5]', 'anggota_items' => json_encode([['nama' => 'RAHASIAKU']])]);
+
+        $tabel = ['skhpps', 'skhpp_members', 'skhpp_photo_requests', 'sp_jagas', 'sp_jaga_perwiras', 'sp_jaga_anggotas'];
+        $mentah = fn () => json_encode(array_map(fn ($t) => DB::table($t)->get(), $tabel));
+        $baca = fn () => json_encode([
+            Skhpp::with('members')->orderBy('id')->get()->map(fn ($s) => $s->setAppends([])->toArray()), \App\Models\SkhppPhotoRequest::all(),
+            \App\Models\SpJaga::with(['perwiras', 'anggotas'])->get(),
+        ]);
+        $sebelum = $baca();
+
+        $m = require database_path('migrations/2026_12_30_140000_widen_skhpp_and_sp_jaga_columns.php');
+        (require database_path('migrations/2026_12_30_120000_widen_columns_for_encryption.php'))->up();
+        $m->up();
+        $m->up();
+        $this->assertSame($sebelum, $baca(), 'sesudah migrate, sebelum konversi');
+        $this->artisan('data:enkripsi --simpan')->assertSuccessful();
+        $this->assertStringNotContainsString('RAHASIAKU', $mentah());
+        $this->assertStringNotContainsString('Perempuan', $mentah());
+        $this->assertSame($sebelum, $baca(), 'isi yang dibaca aplikasi tidak berubah');
+        $this->assertSame('2020-01-01 00:00:00', $this->mentah('skhpps', 'updated_at', $a));
+
+        // Pencarian, nomor kembar, dan nomor urut berikutnya.
+        $this->assertSame([$a], Skhpp::where('nama', 'like', '%ketut%')->pluck('id')->all());
+        $this->assertSame([$b, $a], Skhpp::orderByDesc('nama')->pluck('id')->all());
+        $this->assertTrue(Skhpp::where('id', '!=', $b)->where('nomor_skhpp', 'R / 7 / SKHPP / I / 2026')->exists());
+        $this->assertFalse(Skhpp::where('id', '!=', $a)->where('nomor_skhpp', 'R / 7 / SKHPP / I / 2026')->exists());
+        $this->assertSame(8, (int) Skhpp::where('tahun', 2026)->max('nomor_urut'));
+        $this->assertSame([$a], Skhpp::whereHas('members', fn ($q) => $q->where('nama', 'rahasiaku'))->pluck('id')->all());
+        $this->assertSame($sp, \App\Models\SpJaga::where('nomor_sprin', 'Sprin/ 50 /XI/2026')->value('id'));
+
+        // Pembaruan massal tetap terenkripsi.
+        Skhpp::whereKey($a)->update(['nama' => 'Ganti', 'status' => 'approved']);
+        $this->assertTrue(Rahasia::terkunci($this->mentah('skhpps', 'nama', $a)));
+        $this->assertSame(['Ganti', 'approved'], [Skhpp::find($a)->nama, Skhpp::find($a)->status]);
+        \App\Models\SpJaga::whereKey($sp)->update(['tukar_libur' => [['a' => 1]]]);
+        $this->assertSame([['a' => 1]], \App\Models\SpJaga::find($sp)->tukar_libur);
+
+        try {
+            $m->down();
+            $this->fail('down harus menolak selama data terenkripsi');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('--balik', $e->getMessage());
+        }
+        $this->artisan('data:enkripsi --balik --simpan')->assertSuccessful();
+        $m->down();
+        $this->assertSame('Ganti', $this->mentah('skhpps', 'nama', $a));
+        $this->assertSame('[3,9]', $this->mentah('sp_jaga_perwiras', 'tgl_list', 1));
+    }
+
+    public function test_tracking_agenda_arsip_antrean_dan_notifikasi_terenkripsi(): void
+    {
+        Schema::dropIfExists('signature_requests');
+        Schema::create('sc_submissions', function (Blueprint $t) {
+            $t->id(); $t->string('tracking_code')->nullable(); $t->string('identifier_type')->nullable(); $t->string('identifier_number')->nullable(); $t->date('tanggal_lahir')->nullable();
+            $t->string('phone')->nullable(); $t->string('identitas_hash')->nullable(); $t->integer('current_stage')->default(1); $t->string('status')->default('proses'); $t->string('nomor_skhpp')->nullable();
+            foreach (['nama', 'pangkat_korps', 'jabatan', 'kesatuan', 'keperluan', 'catatan_petugas', 'taken_by'] as $k) { $t->string($k)->nullable(); }
+            $t->timestamps();
+        });
+        Schema::create('letter_logs', function (Blueprint $t) { $t->id(); $t->string('full_number')->unique(); $t->string('sequence')->nullable(); $t->string('subject'); $t->text('recipient')->nullable(); $t->timestamps(); });
+        Schema::create('letters', function (Blueprint $t) { $t->id(); $t->string('letter_number')->unique(); $t->string('subject'); $t->string('issuer')->nullable(); $t->timestamps(); });
+        Schema::create('signature_requests', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('user_id')->nullable(); $t->string('subject'); $t->text('note')->nullable();
+            foreach (['document_title', 'person_name', 'pangkat_nrp', 'jabatan', 'peruntukan'] as $k) { $t->string($k)->nullable(); }
+            $t->timestamps();
+        });
+        if (!Schema::hasTable('app_notifications')) {
+            (require database_path('migrations/2026_08_07_120000_create_app_notifications_table.php'))->up();
+        }
+        $r = 'RAHASIAKU';
+        DB::table('sc_submissions')->insert(['nama' => "Budi {$r}", 'pangkat_korps' => $r, 'jabatan' => $r, 'kesatuan' => $r, 'keperluan' => $r, 'catatan_petugas' => $r, 'taken_by' => $r, 'nomor_skhpp' => 'R / 1 / SKHPP-P']);
+        DB::table('sc_submissions')->insert(['nama' => 'andi']);
+        DB::table('letter_logs')->insert(['full_number' => 'R / 1', 'subject' => "SKHPP - {$r}", 'recipient' => $r]);
+        DB::table('letters')->insert(['letter_number' => 'R / 1', 'subject' => "SKHPP - {$r}", 'issuer' => $r]);
+        DB::table('signature_requests')->insert(['subject' => $r, 'note' => $r, 'document_title' => $r, 'person_name' => $r, 'pangkat_nrp' => $r, 'jabatan' => $r, 'peruntukan' => $r]);
+        DB::table('app_notifications')->insert(['title' => 'Pengajuan', 'message' => "atas nama {$r}"]);
+
+        $tabel = ['sc_submissions', 'letter_logs', 'letters', 'signature_requests', 'app_notifications'];
+        $kelas = [\App\Models\ScSubmission::class, \App\Models\LetterLog::class, \App\Models\Letter::class, \App\Models\SignatureRequest::class, \App\Models\AppNotification::class];
+        $baca = fn () => json_encode(array_map(fn ($k) => $k::orderBy('id')->get()->map(fn ($m) => $m->setAppends([])->toArray()), $kelas));
+        $sebelum = $baca();
+        $m = require database_path('migrations/2026_12_30_150000_widen_tracking_and_letter_columns.php');
+        $m->up();
+        (require database_path('migrations/2026_12_30_120000_widen_columns_for_encryption.php'))->up();
+        $this->artisan('data:enkripsi --simpan')->assertSuccessful();
+        $this->assertStringNotContainsString($r, json_encode(array_map(fn ($t) => DB::table($t)->get(), $tabel)));
+        $this->assertSame($sebelum, $baca());
+
+        $this->assertSame([2, 1], \App\Models\ScSubmission::orderBy('nama', 'asc')->pluck('id')->all());
+        $this->assertSame([1], \App\Models\ScSubmission::where(fn ($q) => $q->where('nama', 'like', '%budi%')->orWhere('kesatuan', 'like', '%budi%'))->where('nomor_skhpp', 'like', '%SKHPP-P%')->pluck('id')->all());
+        $this->assertSame(1, \App\Models\LetterLog::where('subject', 'like', '%rahasiaku%')->count());
+        $this->assertSame(1, \App\Models\Letter::where('subject', 'like', '%rahasiaku%')->count());
+        // Nomor kembar tetap ditolak database.
+        try {
+            \App\Models\LetterLog::create(['full_number' => 'R / 1', 'subject' => 'x']);
+            $this->fail('nomor kembar harus ditolak');
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+        }
+        try {
+            $m->down();
+            $this->fail('down harus menolak selama data terenkripsi');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('--balik', $e->getMessage());
+        }
+        $this->artisan('data:enkripsi --balik --simpan')->assertSuccessful();
+        $m->down();
+        $this->assertSame("Budi {$r}", $this->mentah('sc_submissions', 'nama', 1));
+    }
+
     public function test_tanggal_lahir_skhpp(): void
     {
         $s = (new Skhpp)->setRawAttributes(['nik' => '3515', 'tanggal_lahir' => '1990-05-07'], true);

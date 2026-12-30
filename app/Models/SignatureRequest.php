@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SignatureRequest extends Model
 {
+    use \App\Models\Concerns\BisaDicariTerenkripsi;
+
     /**
      * Mass assignable columns.
      * x, y, dan width sudah didaftarkan agar bisa menyimpan koordinat TTD.
@@ -45,6 +47,13 @@ class SignatureRequest extends Model
      * agar saat diproses di Controller angkanya tetap presisi (decimal).
      */
     protected $casts = [
+        'subject' => \App\Casts\Rahasia::class,
+        'document_title' => \App\Casts\Rahasia::class,
+        'person_name' => \App\Casts\Rahasia::class,
+        'pangkat_nrp' => \App\Casts\Rahasia::class,
+        'jabatan' => \App\Casts\Rahasia::class,
+        'peruntukan' => \App\Casts\Rahasia::class,
+        'note' => \App\Casts\Rahasia::class,
         'x' => 'double',
         'y' => 'double',
         'width' => 'double',

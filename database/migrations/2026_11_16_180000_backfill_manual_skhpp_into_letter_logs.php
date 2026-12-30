@@ -20,6 +20,7 @@ return new class extends Migration
         $rows = DB::table('skhpps')->where('ttd_mode', 'manual')->where('status', '!=', 'approved')->whereNotNull('nomor_skhpp')->get();
 
         foreach ($rows as $s) {
+            $s = (object) array_map(\App\Casts\Rahasia::buka(...), (array) $s); // bila data sudah terenkripsi
             if (DB::table('letter_logs')->where('full_number', $s->nomor_skhpp)->exists()) {
                 continue;
             }

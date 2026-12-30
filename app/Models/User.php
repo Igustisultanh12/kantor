@@ -11,6 +11,7 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
+    use \App\Models\Concerns\BisaDicariTerenkripsi; // login, unique, urut nama
     use HasApiTokens, HasFactory, Notifiable;
 
     /**
@@ -86,12 +87,6 @@ class User extends Authenticatable
             'activation_token' => \App\Casts\Rahasia::class,
             'reset_token' => \App\Casts\Rahasia::class,
         ];
-    }
-
-    /** Pencarian & urutan kolom terenkripsi (login, unique, orderBy nama) ditangani di sana. */
-    public function newEloquentBuilder($query)
-    {
-        return new \App\Support\KueriPengguna($query);
     }
 
     /** Akun dengan NRP/email dan token aktivasi ini (token tersimpan terenkripsi, jadi dicocokkan di sini). */
