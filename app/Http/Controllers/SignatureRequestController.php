@@ -267,7 +267,8 @@ class SignatureRequestController extends Controller
                     }
                 }
 
-                $newFileName = 'signed_' . time() . '_' . basename($signatureRequest->file_path);
+                // Nama lama tidak ikut ditempel: dokumen yang disahkan berulang namanya memanjang sampai melewati batas server.
+                $newFileName = 'signed_' . time() . '_' . \Illuminate\Support\Str::random(16) . '.pdf';
                 $newPath = 'signature_reqs/' . $newFileName;
                 $sementara[] = $hasilPolos = \App\Support\BerkasRahasia::sementara('pdf');
                 $pdf->Output($hasilPolos, 'F');

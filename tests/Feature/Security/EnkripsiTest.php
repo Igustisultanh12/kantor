@@ -153,6 +153,16 @@ class EnkripsiTest extends TestCase
         $this->assertSame($sebelum, glob(storage_path('app/temp_dec/*')) ?: []);
     }
 
+    public function test_nama_berkas_sepanjang_batas_server(): void
+    {
+        $path = 'signature_reqs/' . str_repeat('signed_1770785391_', 13) . 'signed_1770783204.pdf';
+        $this->assertSame(255, strlen(basename($path)));
+        Storage::disk('public')->put($path, 'isi dokumen');
+        $this->artisan('berkas:enkripsi --simpan')->assertSuccessful();
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertSame('isi dokumen', BerkasRahasia::polos($path, fn ($p) => file_get_contents($p)));
+    }
+
     public function test_hapus_membersihkan_kedua_tempat(): void
     {
         Storage::disk('public')->put('receipts/a.jpg', 'x');

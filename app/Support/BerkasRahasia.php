@@ -53,7 +53,8 @@ class BerkasRahasia
     public static function simpanDari(string $sumber, string $path): void
     {
         $tujuan = Storage::disk(self::DISK)->path($path);
-        $sementara = $tujuan . '.' . Str::random(8) . '.tmp';
+        // Nama sendiri, bukan nama asli + akhiran: nama asli bisa sudah mentok batas 255 huruf.
+        $sementara = dirname($tujuan) . '/' . Str::random(24) . '.tmp';
         try {
             if (!FileSecurityService::encryptAndStoreFile($sumber, $sementara)
                 || self::sidik($sementara) !== hash_file('sha256', $sumber)

@@ -697,7 +697,7 @@ class FileSecurityService
             @mkdir($tempDir, 0777, true);
         }
 
-        $tempPath = $tempDir . '/tmp_' . uniqid() . '_' . basename($fullPath);
+        $tempPath = $tempDir . '/tmp_' . uniqid() . '_' . mb_substr(basename($fullPath), -60); // dipotong: batas nama berkas 255 huruf
         $in = @fopen($fullPath, 'rb');
         if (!$in) return null;
 
