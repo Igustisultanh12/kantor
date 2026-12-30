@@ -193,6 +193,87 @@ class EnkripsiTest extends TestCase
         $this->assertNull($this->mentah('users', 'phone', $u->id));
     }
 
+    public function test_identitas_pengguna_terenkripsi_dan_semua_pencarian_tetap_jalan(): void
+    {
+        $budi = $this->makeUser(['name' => 'budi Santoso', 'pangkat' => 'Serda', 'nrp' => '22608/P', 'email' => 'budi@uji.id', 'google_email' => 'b@g.id']);
+        $andi = $this->makeUser(['name' => 'Andi', 'pangkat' => 'Letda', 'nrp' => '11111', 'email' => 'andi@uji.id']);
+        $citra = $this->makeUser(['name' => 'CITRA', 'pangkat' => null, 'nrp' => null, 'email' => 'citra@uji.id']);
+        foreach (['name', 'pangkat', 'nrp', 'email', 'google_email'] as $k) {
+            $this->assertTrue(Rahasia::terkunci($this->mentah('users', $k, $budi->id)), $k);
+        }
+        // Baris lama yang belum dikonversi ikut terbaca.
+        DB::table('users')->where('id', $andi->id)->update(['name' => 'Andi', 'nrp' => '11111']);
+
+        $id = fn ($q) => $q->pluck('id')->all();
+        $this->assertSame([$andi->id, $budi->id, $citra->id], $id(User::orderBy('name')));
+        $this->assertSame([$citra->id, $budi->id, $andi->id], $id(User::orderByDesc('name')));
+        $this->assertSame([$budi->id], $id(User::where('email', 'BUDI@uji.id')));
+        $this->assertSame([$budi->id], $id(User::where(['email' => 'budi@uji.id', 'nrp' => '22608/p'])));
+        $this->assertSame([$budi->id], $id(User::where('name', 'like', '%SANTO%')));
+        $this->assertSame([$andi->id], $id(User::where('name', 'like', 'an_i')));
+        $this->assertSame([], $id(User::where('name', 'like', '%\\%%')), 'tanda % yang di-escape adalah huruf biasa');
+        $this->assertSame([$budi->id, $andi->id], $id(User::where('nrp', '22608/P')->orWhere('nrp', '11111')->orderBy('id')));
+        $this->assertSame([$budi->id], $id(User::where('nrp', '!=', '11111')), 'yang kosong tidak ikut, seperti MySQL');
+        $this->assertSame([$citra->id], $id(User::where('nrp', null)));
+        $this->assertSame([$budi->id], $id(User::whereIn('nrp', ['22608/P', 'x'])));
+        $this->assertSame([], $id(User::where('is_active', true)->where('email', 'tidak@ada')));
+        $this->assertSame('budi Santoso', User::where('email', 'budi@uji.id')->value('name'));
+        $this->assertSame(['Andi', 'budi Santoso', 'CITRA'], User::orderBy('name')->pluck('name')->all());
+
+        // unique / exists
+        $gagal = fn ($aturan, $n) => validator(['k' => $n], ['k' => $aturan])->fails();
+        $this->assertTrue($gagal('unique:users,nrp', '22608/P'));
+        $this->assertFalse($gagal("unique:users,nrp,{$budi->id}", '22608/P'));
+        $this->assertTrue($gagal(\Illuminate\Validation\Rule::unique(User::class, 'email')->ignore($andi->id), 'budi@uji.id'));
+        $this->assertFalse($gagal('exists:users,email', 'andi@uji.id'));
+        $this->assertTrue($gagal('exists:users,email', 'x@uji.id'));
+        $this->assertFalse($gagal('exists:users,id', $budi->id));
+    }
+
+    public function test_masuk_dengan_email_atau_nrp_terenkripsi(): void
+    {
+        $sandi = \Illuminate\Support\Facades\Hash::make('KataSandi#2026');
+        $budi = $this->makeUser(['nrp' => '22608/P', 'email' => 'budi@uji.id', 'password' => $sandi]);
+        $this->makeUser(['nrp' => '11111', 'email' => 'andi@uji.id', 'password' => $sandi]);
+        foreach ([['email', 'budi@uji.id'], ['nrp', '22608/P']] as [$k, $v]) {
+            $this->assertTrue(\Illuminate\Support\Facades\Auth::attempt([$k => $v, 'password' => 'KataSandi#2026']));
+            $this->assertSame($budi->id, auth()->id());
+            auth()->logout();
+            $this->assertFalse(\Illuminate\Support\Facades\Auth::attempt([$k => $v, 'password' => 'salah']));
+        }
+        $this->assertFalse(\Illuminate\Support\Facades\Auth::attempt(['nrp' => 'tidak-ada', 'password' => 'KataSandi#2026']));
+
+        // Aturan halaman login (LoginRequest) apa adanya.
+        foreach (['budi@uji.id', '22608/P'] as $isian) {
+            $r = \App\Http\Requests\Auth\LoginRequest::create('/login', 'POST', ['email' => $isian, 'password' => 'KataSandi#2026']);
+            $r->authenticate();
+            $this->assertSame($budi->id, auth()->id());
+            auth()->logout();
+        }
+    }
+
+    public function test_migrasi_identitas_pengguna_bolak_balik(): void
+    {
+        $id = $this->makeUser(['email' => 'budi@uji.id', 'nrp' => '22608/P'])->id;
+        $this->artisan('data:enkripsi --balik --simpan')->assertSuccessful();
+        (require database_path('migrations/2026_12_30_120000_widen_columns_for_encryption.php'))->up();
+        $m = require database_path('migrations/2026_12_30_130000_widen_user_identity_columns.php');
+        $m->up();
+        $m->up();
+        $this->assertSame('budi@uji.id', $this->mentah('users', 'email', $id));
+        $this->artisan('data:enkripsi --simpan')->assertSuccessful();
+        $this->assertSame($id, User::where('email', 'budi@uji.id')->value('id'));
+        try {
+            $m->down();
+            $this->fail('down harus menolak selama data terenkripsi');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('--balik', $e->getMessage());
+        }
+        $this->artisan('data:enkripsi --balik --simpan')->assertSuccessful();
+        $m->down();
+        $this->assertSame('22608/P', $this->mentah('users', 'nrp', $id));
+    }
+
     public function test_aktivasi_akun_dengan_token_terenkripsi_maupun_lama(): void
     {
         $data = ['password' => 'KataSandi#2026', 'password_confirmation' => 'KataSandi#2026'];

@@ -77,6 +77,6 @@ class AccessFlagsTest extends TestCase
         $b = $this->makeUser(['nrp' => 'NRP-B']);
         $this->actingAs($b)->patch('/profile', ['email' => $b->email, 'nrp' => 'NRP-A'])->assertSessionHasErrors('nrp');
         $this->actingAs($b)->patch('/profile', ['email' => $b->email, 'nrp' => 'NRP-BARU'])->assertSessionHasNoErrors();
-        $this->assertSame('NRP-B', DB::table('users')->where('id', $b->id)->value('nrp'));
+        $this->assertSame('NRP-B', $b->fresh()->nrp);
     }
 }

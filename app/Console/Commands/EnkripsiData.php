@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
 class EnkripsiData extends Command
 {
     public const KOLOM = [
-        'users' => ['phone', 'birth_date', 'activation_token', 'reset_token'],
+        'users' => ['name', 'pangkat', 'nrp', 'email', 'google_email', 'phone', 'birth_date', 'activation_token', 'reset_token'],
         'personnels' => ['phone', 'birth_date'],
         'skhpps' => ['nik', 'tanggal_lahir'],
         'sc_submissions' => ['identifier_number', 'tanggal_lahir', 'phone'],

@@ -35,7 +35,7 @@ class PemilikNomorWa
             // shortcut: membuka semua nomor di tabel; tambah kolom hash nomor bila isinya sudah puluhan ribu.
             foreach (DB::table($tabel)->whereNotNull($kolom)->orderByDesc('id')->select(array_filter(['id', $kolom, $nama, $pangkat]))->cursor() as $b) {
                 if (self::inti(self::buka($b->{$kolom})) === $inti) {
-                    $hasil[] = ['nama' => trim(($pangkat ? ($b->{$pangkat} ?? '') . ' ' : '') . $b->{$nama}), 'sebagai' => $sebagai];
+                    $hasil[] = ['nama' => trim(($pangkat ? self::buka($b->{$pangkat}) . ' ' : '') . self::buka($b->{$nama})), 'sebagai' => $sebagai];
                 }
             }
         }
@@ -80,7 +80,13 @@ class PemilikNomorWa
         $nomor = collect();
         foreach (self::SUMBER as [$tabel, $kolom, $kolomNama, $pangkat]) {
             if (Schema::hasTable($tabel)) {
-                $nomor = $nomor->merge($cocok(DB::table($tabel)->whereNotNull($kolom), array_filter([$kolomNama, $pangkat]))->pluck($kolom)->map(self::buka(...)));
+                // Nama pengguna terenkripsi, jadi kata yang dicari dicocokkan di sini, bukan lewat SQL.
+                foreach (DB::table($tabel)->whereNotNull($kolom)->orderByDesc('id')->select(array_filter(['id', $kolom, $kolomNama, $pangkat]))->cursor() as $b) {
+                    $teks = self::buka($b->{$kolomNama}) . "\n" . ($pangkat ? self::buka($b->{$pangkat}) : '');
+                    if (collect($kata)->every(fn ($k) => mb_stripos($teks, $k) !== false)) {
+                        $nomor->push(self::buka($b->{$kolom}));
+                    }
+                }
             }
         }
         if (Schema::hasTable('skhpp_photo_requests') && Schema::hasColumn('skhpp_photo_requests', 'no_wa')) {

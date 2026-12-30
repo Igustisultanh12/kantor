@@ -13,7 +13,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Aturan unique/exists untuk kolom users yang terenkripsi.
+        $this->app->extend('validation.presence', fn ($lama, $app) => new \App\Support\CekKeberadaan($app['db']));
     }
 
     /**

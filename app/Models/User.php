@@ -76,11 +76,22 @@ class User extends Authenticatable
             'mfa_enabled' => 'boolean',
             'must_change_password' => 'boolean', // Tambahkan cast agar logika Vue Bapak akurat
             'token_expires_at' => 'datetime',
+            'name' => \App\Casts\Rahasia::class,
+            'pangkat' => \App\Casts\Rahasia::class,
+            'nrp' => \App\Casts\Rahasia::class,
+            'email' => \App\Casts\Rahasia::class,
+            'google_email' => \App\Casts\Rahasia::class,
             'phone' => \App\Casts\Rahasia::class,
             'birth_date' => \App\Casts\Rahasia::class . ':tanggal-teks',
             'activation_token' => \App\Casts\Rahasia::class,
             'reset_token' => \App\Casts\Rahasia::class,
         ];
+    }
+
+    /** Pencarian & urutan kolom terenkripsi (login, unique, orderBy nama) ditangani di sana. */
+    public function newEloquentBuilder($query)
+    {
+        return new \App\Support\KueriPengguna($query);
     }
 
     /** Akun dengan NRP/email dan token aktivasi ini (token tersimpan terenkripsi, jadi dicocokkan di sini). */
