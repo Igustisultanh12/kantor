@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\WhatsappLog;
+use App\Support\PemilikNomorWa;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
@@ -67,5 +68,15 @@ class WhatsappLogController extends Controller
             ],
             'belumMigrasi' => false,
         ]);
+    }
+
+    /** Rincian satu pesan: pemilik nomor dan isi pesan (kode rahasia sudah disamarkan saat disimpan). */
+    public function show(WhatsappLog $log)
+    {
+        return response()->json([
+            'penerima' => PemilikNomorWa::cari($log->phone),
+            // rescue: isi tidak terbaca bila APP_KEY pernah diganti.
+            'isi' => rescue(fn () => $log->body, null, false),
+        ])->header('Cache-Control', 'no-store');
     }
 }

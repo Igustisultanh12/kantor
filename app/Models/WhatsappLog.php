@@ -4,15 +4,18 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
-/** Riwayat pengiriman WhatsApp lewat gateway (terkirim / tidak pasti / gagal). Isi pesan tidak disimpan. */
+/** Riwayat pengiriman WhatsApp lewat gateway (terkirim / tidak pasti / gagal). Isi pesan disimpan terenkripsi, kode rahasia disamarkan. */
 class WhatsappLog extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['phone', 'status', 'summary', 'source', 'error', 'essential', 'user_id'];
+    protected $fillable = ['phone', 'status', 'summary', 'body', 'source', 'error', 'essential', 'user_id'];
 
-    protected $casts = ['essential' => 'boolean'];
+    protected $hidden = ['body'];
+
+    protected $casts = ['essential' => 'boolean', 'body' => 'encrypted'];
 
     public function user()
     {
@@ -27,6 +30,8 @@ class WhatsappLog extends Model
                 'phone' => $phone !== null ? mb_substr($phone, 0, 32) : null,
                 'status' => $status,
                 'summary' => static::ringkas($message),
+                // Kolom body baru ada setelah migrasi; sebelum itu log tetap harus tercatat.
+                ...(Schema::hasColumn('whatsapp_logs', 'body') ? ['body' => static::samarkanIsi($message)] : []),
                 'source' => static::sumber(),
                 'error' => static::bersihkanError($error),
                 'essential' => $essential,
@@ -52,6 +57,30 @@ class WhatsappLog extends Model
         $error = preg_replace('/\bmsg=\S+/i', 'msg=[disembunyikan]', $error);
         $error = trim($error);
         return $error === '' ? null : mb_substr($error, 0, 255);
+    }
+
+    /** Isi pesan untuk disimpan: kode OTP, token, kata sandi, dan link rahasia diganti titik. */
+    public static function samarkanIsi(?string $message): ?string
+    {
+        if ($message === null || trim($message) === '') {
+            return null;
+        }
+        // Link: nilai query dan bagian alamat yang berupa token acak (mis. link folder berbagi).
+        $isi = preg_replace_callback('#https?://[^\s*<>]+#iu', function ($m) {
+            $url = preg_replace('/([?&][^=&\s]+=)[^&\s]+/', '$1••••', $m[0]);
+            return preg_replace('#(?<=/)(?:[A-Za-z0-9]{20,}|(?=[\w-]*\d)[\w-]{16,})#', '••••', $url);
+        }, $message);
+        // "Token: *AB12CD*", "Kode OTP Anda: *123456*", "KODE AKSES: *123456*"
+        $isi = preg_replace(
+            '/\b((?:token|otp|pin|password|kata sandi|sandi|kode (?:otp|akses|verifikasi|masuk))(?: anda)?[ *_]*[:=][\s*_]*)[^\s*_]+/iu',
+            '$1••••',
+            $isi
+        );
+        // Kode 6 angka yang berdiri sendiri, mis. di baris setelah "Kode OTP verifikasi Anda adalah:".
+        if (preg_match('/\b(otp|kode|verifikasi)\b/iu', $isi)) {
+            $isi = preg_replace('/(?<!\d)\d{6}(?!\d)/', '••••••', $isi);
+        }
+        return mb_substr($isi, 0, 5000);
     }
 
     /** Baris pertama pesan tanpa format WA; angka 4+ digit dan token huruf-angka disamarkan. */

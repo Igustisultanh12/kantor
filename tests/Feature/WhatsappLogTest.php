@@ -21,7 +21,7 @@ class WhatsappLogTest extends TestCase
     {
         parent::setUp(); // setUpSecuritySchema() dijalankan otomatis oleh trait
         Schema::create('whatsapp_logs', function (Blueprint $t) {
-            $t->id(); $t->string('phone', 32)->nullable(); $t->string('status', 16); $t->string('summary', 160)->nullable();
+            $t->id(); $t->string('phone', 32)->nullable(); $t->string('status', 16); $t->string('summary', 160)->nullable(); $t->text('body')->nullable();
             $t->string('source', 120)->nullable(); $t->string('error', 255)->nullable(); $t->boolean('essential')->default(false);
             $t->foreignId('user_id')->nullable(); $t->timestamp('created_at')->nullable();
         });
@@ -87,6 +87,50 @@ class WhatsappLogTest extends TestCase
     {
         $this->assertSame('Token: ••••', WhatsappLog::ringkas("*Token: AB12CD*\nlanjut"));
         $this->assertSame('AKTIVASI AKSES SI SINDEN', WhatsappLog::ringkas("*AKTIVASI AKSES SI SINDEN*\n\nMohon izin"));
+    }
+
+    public function test_kode_rahasia_di_isi_pesan_disamarkan(): void
+    {
+        $kasus = [
+            "Kode OTP verifikasi masuk Anda adalah:\n*482913*\n\nKode ini berlaku selama 5 menit." => '482913',
+            "Kode OTP Anda: *482913*\n\nBerlaku 5 menit" => '482913',
+            "Pengajuan akses disetujui.\n\nKODE AKSES: *482913*\nBerlaku: 30 Menit." => '482913',
+            "SINDEN - Kode Verifikasi\n\nKode untuk meminta akses ke penyimpanan *PC-1*:\n\n*482913*" => '482913',
+            "- NRP: *12345/P*\n- Token: *ABCDEF*\n\nSilakan" => 'ABCDEF',
+            "Tautan Akses :\nhttps://x.test/s/aBcDeFgHiJkLmNoPqRsTuVwXyZaBcDeF\n\nTerima" => 'aBcDeFgH',
+            "Buka https://zoom.test/j/1?pwd=RaHaSia1 ya" => 'RaHaSia1',
+        ];
+        foreach ($kasus as $pesan => $rahasia) {
+            $isi = WhatsappLog::samarkanIsi($pesan);
+            $this->assertStringNotContainsString($rahasia, $isi);
+            $this->assertStringContainsString('••••', $isi);
+        }
+
+        $biasa = "*PERMINTAAN PAS FOTO SKHPP*\n\nYth. *Budi*\nhttps://sisinden.my.id/signature-requests\nPetugas tidak pernah meminta kata sandi atau kode OTP.";
+        $this->assertSame($biasa, WhatsappLog::samarkanIsi($biasa));
+    }
+
+    public function test_rincian_menampilkan_nama_dan_isi_khusus_admin(): void
+    {
+        $admin = $this->makeUser(['role' => 'admin']);
+        $this->makeUser(['name' => 'Budi Santoso', 'pangkat' => 'Serka', 'phone' => '+62 812-0000-0001']);
+        WhatsappService::kirim('081200000001', "*Halo*\nKode OTP Anda: *482913*");
+        $log = WhatsappLog::sole();
+
+        $this->assertStringNotContainsString('Halo', $log->getRawOriginal('body')); // terenkripsi di database
+        $this->actingAs($this->makeUser(['role' => 'staf']))->get("/whatsapp-logs/{$log->id}")->assertStatus(403);
+        $this->actingAs($admin)->getJson("/whatsapp-logs/{$log->id}")->assertOk()
+            ->assertExactJson(['penerima' => [['nama' => 'Serka Budi Santoso', 'sebagai' => 'Pengguna SINDEN']], 'isi' => "*Halo*\nKode OTP Anda: *••••*"]);
+    }
+
+    public function test_log_tetap_tercatat_sebelum_migrasi_kolom_isi(): void
+    {
+        Schema::table('whatsapp_logs', fn (Blueprint $t) => $t->dropColumn('body'));
+        WhatsappService::kirim('081200000001', 'Halo');
+        $log = WhatsappLog::sole();
+
+        $this->actingAs($this->makeUser(['role' => 'admin']))->getJson("/whatsapp-logs/{$log->id}")->assertOk()
+            ->assertExactJson(['penerima' => [], 'isi' => null]);
     }
 
     public function test_impor_dari_laravel_log_aman_diulang(): void
